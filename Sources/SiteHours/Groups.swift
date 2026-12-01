@@ -15,8 +15,9 @@ final class GroupStore: ObservableObject {
                            SiteGroup(name: "News", sites: Sites.news)]
 
     @Published private(set) var groups: [SiteGroup]
-    @Published var selection: UUID? {
-        didSet { storage?.set(selection?.uuidString, forKey: "selectedGroup") }
+    /// Any number of groups can be chosen for one block.
+    @Published var selection: Set<UUID> {
+        didSet { storage?.set(selection.map(\.uuidString), forKey: "selectedGroups") }
     }
     private let storage: UserDefaults?
 
@@ -24,16 +25,26 @@ final class GroupStore: ObservableObject {
     init(storage: UserDefaults? = .standard) {
         self.storage = storage
         // Saved groups are used as they are, including an empty list after every group was removed.
-        if let data = storage?.data(forKey: "groups"), let saved = try? JSONDecoder().decode([SiteGroup].self, from: data) {
-            groups = saved
-        } else {
-            groups = Self.defaults
+        let stored = storage?.data(forKey: "groups").flatMap { try? JSONDecoder().decode([SiteGroup].self, from: $0) }
+        let loaded = stored ?? Self.defaults
+        groups = loaded
+        let known = loaded.map(\.id)
+        var chosen = Set(known.prefix(1))
+        if let saved = storage?.stringArray(forKey: "selectedGroups") {
+            chosen = Set(saved.compactMap(UUID.init))
+        } else if let single = storage?.string(forKey: "selectedGroup").flatMap(UUID.init) {
+            // Written by the version that allowed one group at a time.
+            chosen = [single]
         }
-        selection = storage?.string(forKey: "selectedGroup").flatMap(UUID.init)
-        if !groups.contains(where: { $0.id == selection }) { selection = groups.first?.id }
+        selection = chosen.intersection(known)
     }
 
-    var selected: SiteGroup? { groups.first { $0.id == selection } }
+    /// The chosen groups, in the order they are shown.
+    var selected: [SiteGroup] { groups.filter { selection.contains($0.id) } }
+
+    func toggle(_ group: SiteGroup) {
+        if selection.contains(group.id) { selection.remove(group.id) } else { selection.insert(group.id) }
+    }
 
     func save(_ group: SiteGroup) {
         if let index = groups.firstIndex(where: { $0.id == group.id }) {
@@ -41,13 +52,13 @@ final class GroupStore: ObservableObject {
         } else {
             groups.append(group)
         }
-        selection = group.id
+        selection.insert(group.id)
         persist()
     }
 
     func remove(_ group: SiteGroup) {
         groups.removeAll { $0.id == group.id }
-        if selection == group.id { selection = groups.first?.id }
+        selection.remove(group.id)
         persist()
     }
 

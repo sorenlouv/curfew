@@ -36,6 +36,20 @@ struct StartBlock: View {
     let showActive: () -> Void
     let openSchedules: () -> Void
 
+    /// The websites of every chosen group, without repeats.
+    private var sites: [String] {
+        var seen = Set<String>()
+        return groups.selected.flatMap(\.sites).filter { seen.insert($0).inserted }
+    }
+    private var names: String { groups.selected.map(\.name).formatted(.list(type: .and)) }
+    private var action: String {
+        switch groups.selected.count {
+        case 0: "Choose websites to block"
+        case 1, 2: "Block \(names) for \(durationText(minutes))"
+        default: "Block \(groups.selected.count) groups for \(durationText(minutes))"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if activeCount > 0 {
@@ -51,15 +65,15 @@ struct StartBlock: View {
             }.card()
             VStack(spacing: 12) {
                 Button {
-                    guard let group = groups.selected else { return }
-                    let command = Command.start(id: UUID(), name: group.name, sites: group.sites, minutes: minutes)
+                    // One block covers every chosen group, named after them.
+                    let command = Command.start(id: UUID(), name: String(names.prefix(80)), sites: sites, minutes: minutes)
                     Task { if await model.send(command) { showActive() } }
                 } label: {
-                    Text(groups.selected.map { "Block \($0.name) for \(durationText(minutes))" } ?? "Choose websites to block")
-                        .lineLimit(1).contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: minutes)
+                    Text(action).lineLimit(1).minimumScaleFactor(0.85)
+                        .contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: action)
                 }
                 .buttonStyle(PrimaryAction(fullWidth: true))
-                .disabled(groups.selected == nil || model.working)
+                .disabled(sites.isEmpty || model.working)
                 Text("A block can't be ended early.").font(.caption).foregroundStyle(.secondary)
             }
             if activeCount == 0, let schedules = model.state?.schedules {
@@ -74,9 +88,9 @@ struct StartBlock: View {
             Text("Websites").sectionLabel()
             Flow(spacing: 8) {
                 ForEach(groups.groups) { group in
-                    Button(group.name) { groups.selection = group.id }
-                        .buttonStyle(Chip(selected: group.id == groups.selection))
-                        .accessibilityAddTraits(group.id == groups.selection ? .isSelected : [])
+                    Button(group.name) { groups.toggle(group) }
+                        .buttonStyle(Chip(selected: groups.selection.contains(group.id)))
+                        .accessibilityAddTraits(groups.selection.contains(group.id) ? .isSelected : [])
                         .contextMenu {
                             Button("Edit…") { editing = group }
                             Button("Delete", role: .destructive) { groups.remove(group) }
@@ -89,16 +103,28 @@ struct StartBlock: View {
                 .help("New group").accessibilityLabel("New group")
             }
             .animation(.snappy(duration: 0.2), value: groups.selection)
-            if let group = groups.selected {
+            if groups.selected.isEmpty {
+                Text(groups.groups.isEmpty ? "Add a group of websites with the plus button." : "Choose one or more groups.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(group.sites.joined(separator: ", "))
+                    Text(sites.joined(separator: ", "))
                         .font(.callout).foregroundStyle(.secondary).lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Edit") { editing = group }.buttonStyle(LinkAction())
-                        .accessibilityLabel("Edit \(group.name)")
+                    if let only = groups.selected.first, groups.selected.count == 1 {
+                        Button("Edit") { editing = only }.buttonStyle(LinkAction())
+                            .accessibilityLabel("Edit \(only.name)")
+                    } else {
+                        // With several groups chosen, Edit asks which one.
+                        Menu("Edit") {
+                            ForEach(groups.selected) { group in
+                                Button("\(group.name)…") { editing = group }
+                            }
+                        }
+                        .menuStyle(.borderlessButton).fixedSize().font(.system(size: 13, weight: .medium))
+                        .padding(.trailing, -5) // The menu's own inset, so its arrow ends at the card's text edge.
+                    }
                 }
-            } else {
-                Text("Add a group of websites with the plus button.").font(.callout).foregroundStyle(.secondary)
             }
         }
     }

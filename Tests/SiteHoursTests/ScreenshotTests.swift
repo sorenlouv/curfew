@@ -53,9 +53,13 @@ final class ScreenshotTests: XCTestCase {
         }
         let many = GroupStore(storage: nil)
         for name in ["Video", "Shopping", "Work chat", "Games"] { many.save(SiteGroup(name: name, sites: ["example.com"])) }
-        many.selection = many.groups[1].id
+        many.selection = [many.groups[1].id]
         let none = GroupStore(storage: nil)
         for group in none.groups { none.remove(group) }
+        let both = GroupStore(storage: nil)
+        both.selection = Set(both.groups.map(\.id))
+        let unselected = GroupStore(storage: nil)
+        unselected.selection = []
 
         var count = 0
         // `titleBar` renders the window as the app configures it: a hidden title bar over the content.
@@ -107,6 +111,10 @@ final class ScreenshotTests: XCTestCase {
         try shoot("group-edit", groups: many, GroupEditor(group: many.groups[0]), model(idle))
         preferences.set(30, forKey: "duration")
         try shoot("window", size: main, titleBar: true, Dashboard(), model(idle))
+        try shoot("now-two-groups", size: main, groups: both, Dashboard(), model(idle))
+        many.selection = Set(many.groups.map(\.id))
+        try shoot("now-six-groups", size: main, groups: many, Dashboard(), model(idle))
+        try shoot("now-none-chosen", size: main, groups: unselected, Dashboard(), model(idle))
         try shoot("helper-unavailable", size: main, Dashboard(),
                   model(nil, warning: "The helper did not answer. Couldn’t communicate with a helper application."))
     }

@@ -57,6 +57,7 @@ struct ScheduleEditor: View {
                         }
                     }
                     .menuStyle(.borderlessButton).fixedSize().font(.system(size: 13, weight: .medium))
+                    .padding(.trailing, -5) // The menu's own inset, so its arrow ends at the field's edge.
                 }
             } content: {
                 WebsiteEditor(text: $sites)

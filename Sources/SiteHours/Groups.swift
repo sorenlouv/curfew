@@ -77,6 +77,8 @@ struct EditorSheet<Content: View>: View {
     var error: String?
     let save: () -> Void
     var delete: () -> Void = {}
+    /// Replaces closing the sheet, for a form that is one step inside a larger sheet.
+    var cancel: (() -> Void)?
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
 
@@ -91,7 +93,7 @@ struct EditorSheet<Content: View>: View {
                         .buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(.red)
                 }
                 Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(SecondaryAction()).keyboardShortcut(.cancelAction)
+                Button("Cancel") { (cancel ?? { dismiss() })() }.buttonStyle(SecondaryAction()).keyboardShortcut(.cancelAction)
                 Button(saveTitle, action: save).buttonStyle(PrimaryAction())
                     .keyboardShortcut(.defaultAction).disabled(!canSave)
             }
@@ -156,21 +158,139 @@ struct WebsiteEditor: View {
     }
 }
 
-struct GroupEditor: View {
+/// Where the groups dialog opens: on the list of groups, or directly on one group's form.
+enum GroupsRoute: Identifiable {
+    case list
+    case new
+    case edit(SiteGroup)
+
+    var id: String {
+        switch self {
+        case .list: "list"
+        case .new: "new"
+        case .edit(let group): group.id.uuidString
+        }
+    }
+}
+
+/// The one place where groups are added, changed and deleted. It shows the list of groups,
+/// and a group's form takes the list's place while that group is edited.
+struct GroupsSheet: View {
     @EnvironmentObject private var groups: GroupStore
     @Environment(\.dismiss) private var dismiss
+    @State private var editing: SiteGroup?
+    @State private var adding: Bool
+    /// Opened on a form by a shortcut, so finishing the form closes the dialog.
+    private let direct: Bool
+
+    init(route: GroupsRoute = .list) {
+        switch route {
+        case .list:
+            direct = false
+            _editing = State(initialValue: nil)
+            _adding = State(initialValue: false)
+        case .new:
+            direct = true
+            _editing = State(initialValue: SiteGroup(name: "", sites: []))
+            _adding = State(initialValue: true)
+        case .edit(let group):
+            direct = true
+            _editing = State(initialValue: group)
+            _adding = State(initialValue: false)
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if let group = editing {
+                GroupEditor(group: group, isNew: adding) {
+                    if direct { dismiss() } else { editing = nil }
+                }
+                .id(group.id).transition(.opacity)
+            } else {
+                list.transition(.opacity)
+            }
+        }
+        .animation(.smooth(duration: 0.2), value: editing?.id)
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Website groups").font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            if groups.groups.isEmpty {
+                Text("No groups yet. A group is a set of websites that you block together.")
+                    .font(.callout).foregroundStyle(.secondary).card(padding: 16)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(groups.groups.enumerated()), id: \.element.id) { index, group in
+                        if index > 0 { Divider().overlay(Palette.line).padding(.horizontal, 16) }
+                        GroupRow(group: group) {
+                            adding = false
+                            editing = group
+                        }
+                    }
+                }
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            HStack(spacing: 8) {
+                Button {
+                    adding = true
+                    editing = SiteGroup(name: "", sites: [])
+                } label: { Label("New group", systemImage: "plus") }
+                    .buttonStyle(LinkAction())
+                Spacer()
+                Button("Done") { dismiss() }.buttonStyle(PrimaryAction()).keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 4)
+        }
+        .padding(24).frame(width: 440)
+        .background(Palette.paper).foregroundStyle(Palette.ink).tint(Palette.accent)
+    }
+}
+
+struct GroupRow: View {
+    let group: SiteGroup
+    let edit: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: edit) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(group.name).rowTitle().lineLimit(1)
+                    Text(group.sites.joined(separator: ", ")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(16).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(hovering ? Palette.ink.opacity(0.04) : .clear)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel("Edit \(group.name)")
+    }
+}
+
+struct GroupEditor: View {
+    @EnvironmentObject private var groups: GroupStore
     @State private var name: String
     @State private var sites: String
     @State private var confirmDelete = false
     private let group: SiteGroup
+    private let isNew: Bool
+    private let dismiss: () -> Void
 
-    init(group: SiteGroup) {
+    init(group: SiteGroup, isNew: Bool, done: @escaping () -> Void) {
         self.group = group
+        self.isNew = isNew
+        dismiss = done
         _name = State(initialValue: group.name)
         _sites = State(initialValue: group.sites.joined(separator: "\n"))
     }
 
-    private var isNew: Bool { !groups.groups.contains { $0.id == group.id } }
     private var prepared: SiteGroup? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...40).contains(name.count), let parsed = try? Sites.parse(sites) else { return nil }
@@ -183,7 +303,7 @@ struct GroupEditor: View {
                     save: {
                         if let prepared { groups.save(prepared) }
                         dismiss()
-                    }, delete: { confirmDelete = true }) {
+                    }, delete: { confirmDelete = true }, cancel: dismiss) {
             Field("Name") { NameField(prompt: "For example Video", text: $name) }
             Field("Websites") { WebsiteEditor(text: $sites, height: 128) }
         }

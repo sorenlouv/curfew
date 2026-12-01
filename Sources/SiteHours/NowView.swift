@@ -31,7 +31,7 @@ struct StartBlock: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var groups: GroupStore
     @AppStorage("duration") private var minutes = 30
-    @State private var editing: SiteGroup?
+    @State private var groupsDialog: GroupsRoute?
     let activeCount: Int
     let showActive: () -> Void
     let openSchedules: () -> Void
@@ -80,52 +80,44 @@ struct StartBlock: View {
                 NextSchedule(schedules: schedules, open: openSchedules)
             }
         }
-        .sheet(item: $editing) { GroupEditor(group: $0) }
+        .sheet(item: $groupsDialog) { GroupsSheet(route: $0) }
     }
 
     private var websites: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Websites").sectionLabel()
+            HStack(alignment: .firstTextBaseline) {
+                Text("Websites").sectionLabel()
+                Spacer()
+                // Always here, whatever is selected. Opens the list of every group.
+                Button("Edit groups") { groupsDialog = .list }.buttonStyle(LinkAction())
+            }
             Flow(spacing: 8) {
                 ForEach(groups.groups) { group in
                     Button(group.name) { groups.toggle(group) }
                         .buttonStyle(Chip(selected: groups.selection.contains(group.id)))
                         .accessibilityAddTraits(groups.selection.contains(group.id) ? .isSelected : [])
                         .contextMenu {
-                            Button("Edit…") { editing = group }
+                            Button("Edit…") { groupsDialog = .edit(group) }
                             Button("Delete", role: .destructive) { groups.remove(group) }
                         }
                 }
-                Button { editing = SiteGroup(name: "", sites: []) } label: {
+                Button { groupsDialog = .new } label: {
                     Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(Chip(selected: false, symbol: true))
                 .help("New group").accessibilityLabel("New group")
             }
             .animation(.snappy(duration: 0.2), value: groups.selection)
-            if groups.selected.isEmpty {
-                Text(groups.groups.isEmpty ? "Add a group of websites with the plus button." : "Choose one or more groups.")
-                    .font(.callout).foregroundStyle(.secondary)
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(sites.joined(separator: ", "))
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let only = groups.selected.first, groups.selected.count == 1 {
-                        Button("Edit") { editing = only }.buttonStyle(LinkAction())
-                            .accessibilityLabel("Edit \(only.name)")
-                    } else {
-                        // With several groups chosen, Edit asks which one.
-                        Menu("Edit") {
-                            ForEach(groups.selected) { group in
-                                Button("\(group.name)…") { editing = group }
-                            }
-                        }
-                        .menuStyle(.borderlessButton).fixedSize().font(.system(size: 13, weight: .medium))
-                        .padding(.trailing, -5) // The menu's own inset, so its arrow ends at the card's text edge.
-                    }
+            Group {
+                if groups.groups.isEmpty {
+                    Text("Add a group of websites with the plus button.")
+                } else if groups.selected.isEmpty {
+                    Text("Choose one or more groups.")
+                } else {
+                    Text(sites.joined(separator: ", ")).lineLimit(2)
                 }
             }
+            .font(.callout).foregroundStyle(.secondary)
         }
     }
 

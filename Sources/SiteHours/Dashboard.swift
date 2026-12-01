@@ -1,37 +1,75 @@
 import Blocking
 import SwiftUI
 
-private enum SectionChoice: String, CaseIterable {
-    case now = "Block Now", schedules = "Schedules"
-    var icon: String { self == .now ? "hourglass" : "calendar" }
+enum AppSection: String, CaseIterable {
+    case block = "Block now"
+    case schedules = "Schedules"
 }
 
 struct Dashboard: View {
-    @EnvironmentObject var model: AppModel
-    @State private var section: SectionChoice? = .now
+    @EnvironmentObject private var model: AppModel
+    @State private var section = AppSection.block
+    @State private var composing = false
+    @State private var preset = WebsitePreset.news
+    @State private var customSites = ""
+    @State private var durationStop = 2.0
 
     var body: some View {
-        NavigationSplitView {
-            List(SectionChoice.allCases, id: \.self, selection: $section) { item in
-                Label(item.rawValue, systemImage: item.icon).tag(item)
-            }
-            .navigationSplitViewColumnWidth(ideal: 165)
-        } detail: {
-            VStack(alignment: .leading, spacing: 0) {
-                if let warning = model.warning {
-                    HStack(alignment: .top) {
-                        Image(systemName: "exclamationmark.triangle")
-                        Text(warning).font(.callout).textSelection(.enabled)
-                        Spacer()
-                        Button("Retry") { Task { await model.refresh() } }
-                    }
-                    .padding().background(.orange.opacity(0.13))
+        VStack(spacing: 0) {
+            if let warning = model.warning {
+                HStack(alignment: .firstTextBaseline) {
+                    Image(systemName: "exclamationmark.triangle")
+                    Text(warning).font(.callout).textSelection(.enabled)
+                    Spacer()
+                    Button("Retry") { Task { await model.refresh() } }
                 }
-                if section == .schedules { SchedulesView() } else { BlockNowView() }
+                .padding().background(.orange.opacity(0.13))
             }
-            .navigationTitle(section?.rawValue ?? "Block Now")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    switch section {
+                    case .block:
+                        if let sessions = model.state?.sessions, !sessions.isEmpty, !composing {
+                            ActiveBlocks(sessions: sessions) { composing = true }
+                        } else {
+                            QuickBlock(preset: $preset, customSites: $customSites, stop: $durationStop) {
+                                composing = false
+                            }
+                        }
+                        if composing, let sessions = model.state?.sessions, !sessions.isEmpty {
+                            Button { composing = false } label: {
+                                Label("View active blocks (\(sessions.count))", systemImage: "lock")
+                            }.buttonStyle(.link)
+                        } else if let schedules = model.state?.schedules {
+                            UpcomingSchedule(schedules: schedules) { section = .schedules }
+                        }
+                    case .schedules:
+                        SchedulesView()
+                    }
+                }
+                .padding(32)
+                .frame(maxWidth: 820, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
         }
-        .frame(minWidth: 680, minHeight: 490)
+        .background(Palette.paper)
+        .foregroundStyle(Palette.ink)
+        .tint(Palette.accent)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: 8) {
+                    SymbolTile(symbol: "hourglass", size: 26)
+                    Text("Site Hours").font(.headline)
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Picker("Section", selection: $section) {
+                    ForEach(AppSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+            }
+        }
+        .toolbarBackground(Palette.paper, for: .windowToolbar)
+        .frame(minWidth: 610, minHeight: 470)
         .task {
             while !Task.isCancelled {
                 await model.refresh()
@@ -41,153 +79,135 @@ struct Dashboard: View {
     }
 }
 
+enum Palette {
+    private static func adaptive(_ light: Int, _ dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(rgb >> 16) / 255,
+                           green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+
+    static let paper = adaptive(0xFCFCF8, 0x1B201F)
+    static let ink = adaptive(0x20352E, 0xE9EFE9)
+    static let accent = adaptive(0x176049, 0x98DBC0)
+    static let onAccent = adaptive(0xFFFFFF, 0x112C23)
+    static let wash = adaptive(0xEAF2E8, 0x27382F)
+    static let surface = adaptive(0xF3F4EF, 0x272D29)
+}
+
+struct PrimaryAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline).padding(.horizontal, 16).padding(.vertical, 10)
+            .foregroundStyle(Palette.onAccent)
+            .background(Palette.accent, in: RoundedRectangle(cornerRadius: 9))
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+    }
+}
+
+struct SymbolTile: View {
+    let symbol: String
+    var size: CGFloat = 34
+    var body: some View {
+        Image(systemName: symbol).foregroundStyle(Palette.accent)
+            .frame(width: size, height: size)
+            .background(Palette.wash, in: RoundedRectangle(cornerRadius: size / 3.5))
+            .accessibilityHidden(true)
+    }
+}
+
+struct ScreenTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 34, weight: .semibold)).tracking(-1.3)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 struct WebsiteEditor: View {
     @Binding var text: String
     var body: some View {
         TextEditor(text: $text)
-            .font(.body.monospaced())
-            .frame(minHeight: 76, idealHeight: 98)
-            .padding(4)
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(.quaternary))
-            .accessibilityLabel("Websites, one domain per line")
+            .font(.body.monospaced()).scrollContentBackground(.hidden).padding(5)
+            .frame(height: 74).background(.background, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+            .accessibilityLabel("Websites, separated by commas, spaces or new lines")
     }
 }
 
-struct BlockNowView: View {
-    @EnvironmentObject var model: AppModel
-    @State private var sites = ""
-    @State private var minutes = "30"
-    @State private var inputError: String?
+struct UpcomingSchedule: View {
+    let schedules: [Schedule]
+    let open: () -> Void
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Websites").font(.headline)
-                    Spacer()
-                    Menu("Fill from preset") {
-                        Button("News") { sites = Sites.news.joined(separator: "\n") }
-                        Button("Social") { sites = Sites.social.joined(separator: "\n") }
-                    }.fixedSize()
-                }
-                WebsiteEditor(text: $sites)
-                HStack {
-                    Text("Duration")
-                    TextField("Minutes", text: $minutes).frame(width: 66)
-                    Text("minutes").foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Start") {
-                        do {
-                            let domains = try Sites.parse(sites)
-                            let length = Int(minutes) ?? 0
-                            try validateDuration(length)
-                            inputError = nil
-                            Task { await model.send(.start(id: UUID(), sites: domains, minutes: length)) }
-                        } catch { inputError = error.localizedDescription }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.working || model.state == nil)
-                }
-                if let inputError { Text(inputError).foregroundStyle(.red) }
-                Divider().padding(.vertical, 8)
-                Text("Active blocks").font(.title3.bold())
-                if let state = model.state {
-                    if state.sessions.isEmpty { Text("No active blocks").foregroundStyle(.secondary) }
-                    ForEach(state.sessions.sorted { $0.expiry < $1.expiry }) { session in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(session.name).font(.headline)
-                                Spacer()
-                                Text("Until \(displayDate(session.expiry))")
-                                    .foregroundStyle(.secondary)
+        TimelineView(.everyMinute) { context in
+            let now = context.date
+            if let (schedule, start) = schedules.compactMap({ schedule in
+                schedule.nextStart(after: now, calendar: localCalendar()).map { (schedule, $0) }
+            }).min(by: { $0.1 < $1.1 }) {
+                VStack(spacing: 14) {
+                    Divider()
+                    Button(action: open) {
+                        HStack(spacing: 12) {
+                            SymbolTile(symbol: "calendar")
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Up next").font(.caption).foregroundStyle(.secondary)
+                                Text(schedule.name).font(.headline)
                             }
-                            DisclosureGroup("\(session.sites.count) hostnames") {
-                                Text(session.sites.joined(separator: ", ")).frame(maxWidth: .infinity, alignment: .leading)
-                                    .font(.callout).textSelection(.enabled)
-                            }
-                        }
-                        Divider()
-                    }
+                            Spacer()
+                            Text(relativeTime(start, from: now)).monospacedDigit()
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
-            }.padding(24)
-        }
-    }
-}
-
-func displayDate(_ date: Date) -> String {
-    date.formatted(date: .abbreviated, time: .shortened)
-}
-
-struct SchedulesView: View {
-    @EnvironmentObject var model: AppModel
-    @State private var edit: Schedule?
-    @State private var deletion: Schedule?
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Weekly schedules").font(.title3.bold())
-                    Spacer()
-                    Button { edit = Schedule() } label: { Label("New Schedule", systemImage: "plus") }
-                        .disabled(model.state == nil)
-                }
-                if let state = model.state {
-                    if state.schedules.isEmpty { Text("No schedules").foregroundStyle(.secondary) }
-                    ForEach(state.schedules) { schedule in
-                        GroupBox {
-                            VStack(alignment: .leading, spacing: 9) {
-                                HStack {
-                                    Text(schedule.name).font(.headline)
-                                    Spacer()
-                                    Menu {
-                                        Button("Edit…") { edit = schedule }
-                                        Button(schedule.paused ? "Resume" : "Pause") {
-                                            Task { await model.send(.pause(schedule.id, !schedule.paused)) }
-                                        }
-                                        Button("Delete…", role: .destructive) { deletion = schedule }
-                                    } label: { Image(systemName: "ellipsis.circle") }
-                                    .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Manage \(schedule.name)")
-                                }
-                                Text(summary(schedule))
-                                Text(status(schedule, state)).font(.callout).foregroundStyle(.secondary)
-                                Text(schedule.sites.joined(separator: ", ")).font(.callout).textSelection(.enabled)
-                            }.padding(6).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                }
-            }.padding(24)
-        }
-        .sheet(item: $edit) { schedule in ScheduleEditor(schedule: schedule) }
-        .alert("Delete \(deletion?.name ?? "schedule")?", isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } })) {
-            Button("Delete", role: .destructive) {
-                if let deletion { Task { await model.send(.delete(deletion.id)) } }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Active occurrences will continue until their original expiry.") }
-    }
-
-    private func status(_ schedule: Schedule, _ state: BlockState) -> String {
-        var lines: [String] = []
-        if let expiry = state.sessions.filter({ $0.scheduleID == schedule.id }).map(\.expiry).max() {
-            lines.append("Active until \(displayDate(expiry))")
         }
-        if schedule.paused { lines.append("Paused") }
-        else if lines.isEmpty, let next = schedule.nextStart(after: Date(), calendar: localCalendar()) {
-            lines.append("Next start \(displayDate(next))")
-        }
-        return lines.joined(separator: " · ")
-    }
-
-    private func summary(_ schedule: Schedule) -> String {
-        let days = schedule.weekdays.count == 7 ? "Every day" : orderedDays.filter(schedule.weekdays.contains).map(dayName).joined(separator: ", ")
-        let time: String
-        switch schedule.end {
-        case .localTime(let end): time = "\(clockTime(schedule.start))–\(clockTime(end))"
-        case .duration(let minutes): time = "\(clockTime(schedule.start)) for \(minutes) min"
-        }
-        return "\(days) · \(time)"
     }
 }
 
-let orderedDays = [2, 3, 4, 5, 6, 7, 1]
-func dayName(_ day: Int) -> String { Calendar.current.shortWeekdaySymbols[day - 1] }
-func clockTime(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
+func relativeTime(_ date: Date, from now: Date = Date()) -> String {
+    let calendar = localCalendar()
+    let time = date.formatted(date: .omitted, time: .shortened)
+    if calendar.isDate(now, inSameDayAs: date) { return "Today at \(time)" }
+    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+       calendar.isDate(tomorrow, inSameDayAs: date) { return "Tomorrow at \(time)" }
+    return date.formatted(date: .abbreviated, time: .shortened)
+}
+
+struct ActiveBlocks: View {
+    let sessions: [Session]
+    let compose: () -> Void
+    var body: some View {
+        HStack {
+            ScreenTitle("Active blocks")
+            Spacer()
+            Button("Start another block", action: compose).buttonStyle(PrimaryAction())
+        }
+        ForEach(sessions.sorted { $0.expiry < $1.expiry }) { session in
+            HStack(alignment: .top, spacing: 12) {
+                SymbolTile(symbol: "lock")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title(session)).font(.headline)
+                    DisclosureGroup("\(session.sites.count) blocked hostnames") {
+                        Text(session.sites.joined(separator: ", ")).font(.callout).textSelection(.enabled)
+                    }.fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("Until").font(.caption).foregroundStyle(.secondary)
+                    Text(relativeTime(session.expiry)).monospacedDigit()
+                }
+            }.padding(16).background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
+    private func title(_ session: Session) -> String {
+        guard session.scheduleID == nil else { return session.name }
+        if session.sites == Sites.expanded(Sites.news) { return "News" }
+        if session.sites == Sites.expanded(Sites.social) { return "Social" }
+        return session.name == "Block Now" ? "Custom block" : session.name
+    }
+}

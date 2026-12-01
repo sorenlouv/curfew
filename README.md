@@ -4,8 +4,9 @@ Site Hours is a native macOS 14+ app for ad hoc and weekly website blocks. Insta
 
 ## Using the app
 
-- In **Block Now**, enter domains on separate lines or separated by spaces or commas, choose minutes and press **Start**. The News preset fills in politiken.dk, berlingske.dk, dr.dk, ekstrabladet.dk and bt.dk. Each active block shows its expiry and the hostnames it covers.
-- In **Schedules**, use **New Schedule** or a schedule's menu to edit, pause, resume or delete it. Days refer to the local start day. Each row shows the next start or active expiry.
+- In **Block now**, choose News, Social or Custom. News covers politiken.dk, berlingske.dk, dr.dk, ekstrabladet.dk and bt.dk. Custom accepts domains separated by spaces, commas or new lines. Drag the horizontal duration slider or use its arrow keys. The first stop is 1 minute, followed by 15-minute steps up to 24 hours. The projected end time updates as you adjust it. Press **Start block** to begin.
+- **Active blocks** shows each session's expiry and blocked hostnames. Choose **Start another block** to add an overlapping session. **Up next** opens the schedules list.
+- In **Schedules**, choose **Create schedule** or click a schedule's name to edit or delete it. Pause and resume are available directly from the list. Days refer to the local start day. Each row shows the next start or active expiry.
 - **Social** runs every day from 23:00 through 07:00 local time. It covers reddit.com, old.reddit.com, twitter.com, x.com and common aliases including www, mobile and the old/new Reddit interfaces. News is available for ad hoc use.
 
 ## Scheduling and enforcement

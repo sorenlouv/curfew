@@ -8,7 +8,8 @@ struct SiteHoursApp: App {
         Window("Site Hours", id: "main") {
             Dashboard().environmentObject(model)
         }
-        .defaultSize(width: 800, height: 620)
+        .defaultSize(width: 780, height: 570)
+        .windowToolbarStyle(.unified(showsTitle: false))
     }
 }
 
@@ -41,8 +42,8 @@ final class AppModel: ObservableObject {
     }
 
     private func display(_ response: Reply) {
-        if let value = response.state { state = value }
-        warning = response.error
+        if let value = response.state, state != value { state = value }
+        if warning != response.error { warning = response.error }
     }
 
     private func request(_ command: Command) async -> Reply {

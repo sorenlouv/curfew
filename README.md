@@ -36,6 +36,10 @@ The Copenhagen test clock exercises the following transitions on December 1–2,
 
 Tests also cover a shared hostname across sessions, edits and deletion during a block, pause and resume, both DST transitions, missed starts, independent helper restarts, invalid inputs, preservation of unrelated hosts-file content and retry after an enforcement failure.
 
+On December 1, 2026, the installed release was tested on macOS with a two-minute Block Now session for tv2.dk and an overlapping four-minute session for reddit.com. Fresh WebKit and direct HTTPS requests failed for both during the overlap. The app was quit and its launch daemon restarted while both blocks were active. At the first expiry, TV 2 loaded in Chrome and WebKit while Reddit still refused connections. An unrelated HTTPS control remained reachable.
+
+At the second expiry, both sites returned HTTP 200 in WebKit and the system hosts file matched its original SHA-256 checksum. Launching Site Hours from Raycast showed zero active blocks and the enabled Social schedule with its next start at 23:00.
+
 For subsequent changes, start a dedicated linked worktree, commit there, and run `~/dev/clis/hooks/dev-worktree.py land -- bash scripts/verify.sh` from that worktree to gate and fast-forward local main.
 
 ## SelfControl source review

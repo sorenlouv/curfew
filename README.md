@@ -1,0 +1,47 @@
+# Site Hours
+
+Site Hours is a native macOS 14+ app for ad hoc and weekly website blocks. Install **Site Hours.pkg**, then open **Site Hours** from Applications. Installer asks for administrator authorization to set up the bundled launch daemon. Installation enables the daily Social schedule, including any remaining portion of its current window. The package builds for the Mac's architecture.
+
+## Using the app
+
+- In **Block Now**, enter domains on separate lines or separated by spaces or commas, choose minutes and press **Start**. The News preset fills in politiken.dk, berlingske.dk, dr.dk, ekstrabladet.dk and bt.dk. Each active block shows its expiry and the hostnames it covers.
+- In **Schedules**, use **New Schedule** or a schedule's menu to edit, pause, resume or delete it. Days refer to the local start day. Each row shows the next start or active expiry.
+- **Social** runs every day from 23:00 through 07:00 local time. It covers reddit.com, old.reddit.com, twitter.com, x.com and common aliases including www, mobile and the old/new Reddit interfaces. News is available for ad hoc use.
+
+## Scheduling and enforcement
+
+The root launch daemon is the sole writer. It serializes requests from the SwiftUI app over XPC. Each occurrence snapshots its expanded hostnames, start and absolute expiry into an atomically replaced state file under `/private/var/db/dk.sorenlouv.SiteHours`. A session survives edits, pause, deletion, GUI exit and restart. The helper reconciles the union of active snapshots before replying. An interrupted write to the hosts file is retried from committed state. The seeded schedule is created only on first initialization.
+
+Windows include their start and exclude their end. Calendar end times follow local civil time, including on 23- and 25-hour days. An end at or before the start belongs to the next local day. Durations use elapsed minutes. A missing clock time advances to the first valid time, and a repeated time uses its first occurrence. A window that collapses entirely inside a spring-forward gap is skipped. Creation, edits and resumption take effect at the next applicable start.
+
+Launchd starts the helper at boot and restarts it on failure. Wall-clock deadlines track the next boundary. A periodic reconciliation also covers clock or time-zone changes and repairs to the hosts file. A late start or wake computes all still-open occurrences and preserves their original expiry. Waking at 06:45 therefore enforces 15 minutes of Social. Waking after 07:00 skips the previous night's window.
+
+The helper writes IPv4 and IPv6 sink entries in its own marked section of `/private/etc/hosts` and refreshes the system DNS cache on changes. Ordinary sites cover the entered hostname and its www counterpart. The Social domains have additional explicit aliases. Hostname enforcement avoids blocking unrelated domains on shared IP addresses. Already-open connections, cached content and software that bypasses the macOS hosts file can remain usable. This is a personal focus tool.
+
+The local Installer package contains the app with its helper and places an identical helper executable in `/Library/PrivilegedHelperTools` so root never executes code from a movable GUI bundle. The root-owned launchd plist pins the exact app code hash. XPC accepts the signed build from the current console user. Rebuilding the GUI requires reinstalling the matching package. Local builds use ad hoc signatures by default. Set `SIGNING_IDENTITY` to an available code-signing identity when building with one.
+
+## Build and verification
+
+Run `bash scripts/verify.sh` from the linked task worktree with Xcode or a compatible macOS Swift toolchain. This runs the isolated Swift tests, builds the release app and installer, verifies signatures, and expands the installer to check its launch configuration and helper. Build outputs are in `dist/`. The gate operates on disposable hosts files and an anonymous XPC listener.
+
+The Copenhagen test clock exercises the following transitions on December 1–2, 2026.
+
+| Local time | News | Social |
+| --- | --- | --- |
+| 22:50 | Blocked for 30 minutes | Available |
+| 23:00 | Blocked | Blocked |
+| 23:20 | Available | Blocked |
+| 06:59:59 | Available | Blocked |
+| 07:00 | Available | Available |
+
+Tests also cover a shared hostname across sessions, edits and deletion during a block, pause and resume, both DST transitions, missed starts, independent helper restarts, invalid inputs, preservation of unrelated hosts-file content and retry after an enforcement failure.
+
+For subsequent changes, start a dedicated linked worktree, commit there, and run `~/dev/clis/hooks/dev-worktree.py land -- bash scripts/verify.sh` from that worktree to gate and fast-forward local main.
+
+## SelfControl source review
+
+Reviewed SelfControl commit `34774c413013f903dce00c4f5cb17bc8d3a3c273`. Its hosts-file blocker uses a marked section and dual-stack sink entries. Its block manager expands related hostnames and its packet-filter backend installs rules for resolved addresses. Site Hours implements the hosts-file technique in Swift with separate markers and a union of independent session snapshots. It uses no SelfControl binaries or libraries. [HostFileBlocker.m](https://github.com/SelfControlApp/selfcontrol/blob/34774c413013f903dce00c4f5cb17bc8d3a3c273/Block%20Management/HostFileBlocker.m) · [BlockManager.m](https://github.com/SelfControlApp/selfcontrol/blob/34774c413013f903dce00c4f5cb17bc8d3a3c273/Block%20Management/BlockManager.m) · [PacketFilter.m](https://github.com/SelfControlApp/selfcontrol/blob/34774c413013f903dce00c4f5cb17bc8d3a3c273/Block%20Management/PacketFilter.m)
+
+## Removal
+
+Pause all schedules and wait for Active blocks to empty before unloading the helper. Then an administrator can use `sudo launchctl bootout system/dk.sorenlouv.SiteHours.helper` and remove the app, `/Library/LaunchDaemons/dk.sorenlouv.SiteHours.helper.plist` and `/Library/PrivilegedHelperTools/dk.sorenlouv.SiteHours.helper`. The private state directory can be retained for reinstallation or removed to reset the schedules.

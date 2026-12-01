@@ -60,19 +60,16 @@ struct StartBlock: View {
                 Divider().overlay(Palette.line)
                 duration
             }.card()
-            VStack(spacing: 12) {
-                Button {
-                    // One block covers every chosen group, named after them.
-                    let command = Command.start(id: UUID(), name: String(names.prefix(80)), sites: sites, minutes: minutes)
-                    Task { if await model.send(command) { showActive() } }
-                } label: {
-                    Text(action).lineLimit(1).minimumScaleFactor(0.85)
-                        .contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: action)
-                }
-                .buttonStyle(PrimaryAction(fullWidth: true))
-                .disabled(sites.isEmpty || model.working)
-                Text("A block can't be ended early.").font(.caption).foregroundStyle(.secondary)
+            Button {
+                // One block covers every chosen group, named after them.
+                let command = Command.start(id: UUID(), name: String(names.prefix(80)), sites: sites, minutes: minutes)
+                Task { if await model.send(command) { showActive() } }
+            } label: {
+                Text(action).lineLimit(1).minimumScaleFactor(0.85)
+                    .contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: action)
             }
+            .buttonStyle(PrimaryAction(fullWidth: true))
+            .disabled(sites.isEmpty || model.working)
             if activeCount == 0, let schedules = model.state?.schedules {
                 NextSchedule(schedules: schedules, open: openSchedules)
             }
@@ -199,10 +196,7 @@ struct ActiveBlocks: View {
                 .frame(maxWidth: .infinity)
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            VStack(spacing: 12) {
-                Button("Block more websites", action: compose).buttonStyle(SecondaryAction(fullWidth: true))
-                Text("A block can't be ended early.").font(.caption).foregroundStyle(.secondary)
-            }
+            Button("Block more websites", action: compose).buttonStyle(SecondaryAction(fullWidth: true))
         }
         // The helper is polled every few seconds. Ask again the moment the next block is due to end.
         .task(id: sessions.first?.expiry) {

@@ -4,7 +4,6 @@
     <key>Label</key><string>dk.sorenlouv.SiteHours.helper</string>
     <key>ProgramArguments</key><array>
         <string>/Library/PrivilegedHelperTools/dk.sorenlouv.SiteHours.helper</string>
-        <string>CLIENT_REQUIREMENT</string>
     </array>
     <key>MachServices</key><dict><key>dk.sorenlouv.SiteHours.helper</key><true/></dict>
     <key>RunAtLoad</key><true/>

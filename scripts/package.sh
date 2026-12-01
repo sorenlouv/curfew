@@ -29,7 +29,7 @@ if ! [[ "$hash" =~ ^[0-9a-f]{40}$ ]]; then
 fi
 requirement="cdhash H\"$hash\""
 cp Packaging/helper.plist "$daemon"
-plutil -replace ProgramArguments.1 -string "$requirement" "$daemon"
+plutil -insert ProgramArguments.1 -string "$requirement" "$daemon"
 plutil -lint "$daemon" "$app/Contents/Info.plist" Packaging/component.plist
 pkgbuild --root "$root" --ownership recommended --component-plist Packaging/component.plist \
     --identifier dk.sorenlouv.SiteHours.installer --version 1.0 --install-location / \
@@ -40,7 +40,10 @@ pkgutil --expand-full "$stage/Site Hours.pkg" "$stage/expanded"
 payload="$stage/expanded/Payload"
 codesign --verify --strict --deep "$payload/Applications/Site Hours.app"
 cmp "$payload/Library/PrivilegedHelperTools/$helper" "$payload/Applications/Site Hours.app/Contents/Helpers/SiteHoursHelper"
-packaged_requirement=$(plutil -extract ProgramArguments.1 raw "$payload/Library/LaunchDaemons/$helper.plist")
+packaged_daemon="$payload/Library/LaunchDaemons/$helper.plist"
+test "$(plutil -extract ProgramArguments raw "$packaged_daemon")" = 2
+test "$(plutil -extract ProgramArguments.0 raw "$packaged_daemon")" = "/Library/PrivilegedHelperTools/$helper"
+packaged_requirement=$(plutil -extract ProgramArguments.1 raw "$packaged_daemon")
 test "$packaged_requirement" = "$requirement"
 codesign --verify -R "=$packaged_requirement" "$payload/Applications/Site Hours.app"
 test -x "$stage/expanded/Scripts/postinstall"

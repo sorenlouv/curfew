@@ -10,12 +10,24 @@ public enum Sites {
     public static let social = ["reddit.com", "old.reddit.com", "x.com", "twitter.com"]
     private static let aliases = [
         "reddit.com": ["old", "new", "www", "np", "m", "sh", "i", "api", "oauth", "mobile"],
-        "x.com": ["www", "mobile", "m", "api"],
+        "x.com": ["www", "mobile", "m", "api", "pro"],
         "twitter.com": ["www", "mobile", "m", "api", "tweetdeck"]
     ]
 
     public static func parse(_ text: String) throws -> [String] {
-        try normalize(text.components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ","))).filter { !$0.isEmpty })
+        try normalize(text.components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",")))
+            .filter { !$0.isEmpty }.map(host))
+    }
+
+    /// Reduces a pasted address such as https://x.com/home to its hostname. Only typed input
+    /// passes through here. Requests to the helper are validated strictly by `normalize`.
+    private static func host(_ item: String) -> String {
+        var name = Substring(item)
+        if let scheme = name.range(of: "://") { name = name[scheme.upperBound...] }
+        name = name.prefix { !"/?#".contains($0) }
+        if let user = name.lastIndex(of: "@") { name = name[name.index(after: user)...] }
+        if let port = name.lastIndex(of: ":"), name[name.index(after: port)...].allSatisfy(\.isNumber) { name = name[..<port] }
+        return String(name)
     }
 
     public static func normalize(_ input: [String]) throws -> [String] {

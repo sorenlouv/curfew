@@ -149,15 +149,94 @@ final class BlockServiceTests: XCTestCase {
         XCTAssertTrue(s.currentWindows(at: now, calendar: calendar).isEmpty)
     }
 
-    func testMalformedHostsPreservedAndFailedEnforcementRetried() throws {
-        let broken = original + "\n# BEGIN SITE HOURS\nunexpected"
-        try Data(broken.utf8).write(to: hosts)
-        XCTAssertNotNil(service.run(.start(id: UUID(), sites: ["dr.dk"], minutes: 30)).error)
-        XCTAssertEqual(try String(contentsOf: hosts), broken)
-        restart()
+    func testDamagedMarkersAreRepairedWithoutLosingOtherEntries() throws {
+        try submit(.delete(try XCTUnwrap(try submit().schedules.single).id))
+        try submit(.start(id: UUID(), sites: ["dr.dk"], minutes: 30))
+        let stale = "0.0.0.0\tgone.test\n::\tgone.test\n"
+        let section = "# BEGIN SITE HOURS\n" + stale + "# END SITE HOURS\n"
+        for damaged in [
+            original + "\n# BEGIN SITE HOURS\nunexpected",                              // end marker deleted
+            original + "\nunexpected\n" + stale + "# END SITE HOURS\n",                 // begin marker deleted
+            original + "\n" + section + "unexpected\n" + section,                       // section duplicated
+            original + "\n# END SITE HOURS\nunexpected\n# BEGIN SITE HOURS\n" + stale   // markers swapped
+        ] {
+            try Data(damaged.utf8).write(to: hosts)
+            try submit()
+            let repaired = try String(contentsOf: hosts)
+            XCTAssertEqual(repaired.components(separatedBy: "# BEGIN SITE HOURS\n").count, 2, damaged)
+            XCTAssertEqual(repaired.components(separatedBy: "# END SITE HOURS\n").count, 2, damaged)
+            XCTAssertTrue(repaired.contains("\nunexpected\n"), damaged)
+            XCTAssertFalse(repaired.contains("gone.test"), damaged)
+            try assertHosts(Set(Sites.expanded(["dr.dk"])))
+        }
+        time("2026-12-01T23:20:00+01:00")
+        XCTAssertTrue(try submit().sessions.isEmpty)
+        XCTAssertEqual(try String(contentsOf: hosts), original + "\nunexpected\n")
+    }
+
+    func testDeletedHostsFileIsRecreatedDuringABlock() throws {
+        try submit(.start(id: UUID(), sites: ["bt.dk"], minutes: 5))
+        try FileManager.default.removeItem(at: hosts)
+        try submit()
+        let content = try String(contentsOf: hosts)
+        XCTAssertTrue(content.hasPrefix("127.0.0.1\tlocalhost\n"))
+        XCTAssertTrue(content.contains("0.0.0.0\twww.bt.dk\n::\twww.bt.dk\n"))
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: hosts.path)[.posixPermissions] as? Int, 0o644)
+        XCTAssertEqual(flushes, 2)
+    }
+
+    func testHostsFileEditsAreRevertedWithoutWaitingForTheTimer() throws {
+        try submit(.start(id: UUID(), sites: ["bt.dk"], minutes: 30))
+        let blocked = try String(contentsOf: hosts)
+        let queue = DispatchQueue(label: "watcher-test")
+        let cal = calendar
+        // The timer never fires again after start, so only the watcher can explain a repair.
+        let scheduler = Scheduler(service: service, queue: queue, calendar: { cal },
+                                  deadline: { _ in .distantFuture }, onError: { _ in })
+        scheduler.start()
+        scheduler.watch(hosts)
+        queue.sync {}
+        func awaitHosts(_ matches: @escaping (String) -> Bool) {
+            let path = hosts
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (try? String(contentsOf: path)).map(matches) ?? false
+            }, object: nil)
+            wait(for: [restored], timeout: 10)
+        }
         try Data(original.utf8).write(to: hosts)
-        XCTAssertEqual(try submit().sessions.count, 1)
-        try assertHosts(Set(Sites.expanded(["dr.dk"])))
+        awaitHosts { $0 == blocked }
+        try Data(original.utf8).write(to: hosts, options: .atomic)
+        awaitHosts { $0 == blocked }
+        try FileManager.default.removeItem(at: hosts)
+        awaitHosts { $0.contains("0.0.0.0\tbt.dk\n") }
+        withExtendedLifetime(scheduler) {}
+    }
+
+    func testUnreadableStateKeepsEnforcingWhatStillDecodes() throws {
+        let session = try XCTUnwrap(try submit(.start(id: UUID(), sites: ["bt.dk"], minutes: 30)).sessions.single)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: stateFile)) as? [String: Any])
+        let unknown: [Any] = [["id": "written by a newer version"]]
+        object["schedules"] = unknown + (object["schedules"] as? [Any] ?? [])
+        try JSONSerialization.data(withJSONObject: object).write(to: stateFile)
+        restart()
+        let reply = service.run(.status)
+        XCTAssertNil(reply.error)
+        XCTAssertEqual(reply.warning?.contains("state.json.unreadable"), true)
+        XCTAssertEqual(reply.state?.sessions.single, session)
+        XCTAssertEqual(reply.state?.schedules.map(\.name), ["Social"])
+        try assertHosts(Set(Sites.expanded(["bt.dk"])))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stateFile.path + ".unreadable"))
+        XCTAssertNil(service.run(.status).warning)
+        restart()
+        XCTAssertNil(service.run(.status).warning)
+
+        // Nothing decodes: start again from the defaults and leave no entries stranded in the hosts file.
+        try Data("{".utf8).write(to: stateFile)
+        restart()
+        let fresh = try submit()
+        XCTAssertTrue(fresh.sessions.isEmpty)
+        XCTAssertEqual(fresh.schedules.map(\.name), ["Social"])
+        XCTAssertEqual(try String(contentsOf: hosts), original)
     }
 
     func testPreservesPermissionsAndConcurrentUnrelatedEntries() throws {
@@ -204,6 +283,10 @@ final class BlockServiceTests: XCTestCase {
         for name in ["localhost", "a..dk", "# header", "127.0.0.1", "x.com/path", "example.-dk", "x.com\n::1"] {
             XCTAssertThrowsError(try Sites.normalize([name]))
         }
+        // Typed input may be a pasted address. Requests to the helper stay strict.
+        XCTAssertEqual(try Sites.parse("https://x.com/home, http://me@Reddit.com:8080/r/all?sort=new#top"), ["reddit.com", "x.com"])
+        XCTAssertThrowsError(try Sites.parse("https://"))
+        XCTAssertTrue(Sites.expanded(["x.com"]).contains("pro.x.com"))
         let command = Command.start(id: UUID(), sites: ["bt.dk"], minutes: 5)
         let initial = try submit(command)
         XCTAssertEqual(try submit(command), initial)

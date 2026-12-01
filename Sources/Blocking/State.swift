@@ -24,6 +24,22 @@ public struct BlockState: Codable, Equatable {
 
     public var blockedSites: Set<String> { Set(sessions.flatMap(\.sites)) }
 
+    /// Reads each schedule and session on its own, so one unreadable entry does not discard the rest.
+    static func salvaged(from data: Data) -> BlockState {
+        var state = BlockState()
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return state }
+        func entries<T: Decodable>(_ key: String) -> [T]? {
+            (object[key] as? [Any])?.compactMap { entry in
+                guard JSONSerialization.isValidJSONObject(entry),
+                      let json = try? JSONSerialization.data(withJSONObject: entry) else { return nil }
+                return try? JSONDecoder().decode(T.self, from: json)
+            }
+        }
+        if let schedules: [Schedule] = entries("schedules") { state.schedules = schedules }
+        state.sessions = entries("sessions") ?? []
+        return state
+    }
+
     mutating func reconcile(at now: Date, calendar: Calendar) {
         sessions.removeAll { $0.expiry <= now }
         for schedule in schedules where !schedule.paused {

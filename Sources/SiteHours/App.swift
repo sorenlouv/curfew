@@ -43,7 +43,8 @@ final class AppModel: ObservableObject {
 
     private func display(_ response: Reply) {
         if let value = response.state, state != value { state = value }
-        if warning != response.error { warning = response.error }
+        let notice = response.error ?? response.warning
+        if warning != notice { warning = notice }
     }
 
     private func request(_ command: Command) async -> Reply {

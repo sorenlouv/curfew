@@ -20,12 +20,17 @@ private final class Daemon: NSObject, NSXPCListenerDelegate {
     let scheduler: Scheduler
 
     init(directory: URL) {
+        let queue = DispatchQueue(label: serviceName + ".sessions")
+        let hosts = URL(fileURLWithPath: "/private/etc/hosts")
+        let filter = PacketFilter(directory: directory, pfctl: { try execute("/sbin/pfctl", $0) },
+                                  resolve: PacketFilter.resolver(on: queue))
         let service = BlockService(file: directory.appendingPathComponent("state.json"),
-                                   hosts: HostsFile(file: URL(fileURLWithPath: "/private/etc/hosts"),
-                                                    refreshOnStartup: true, flush: flushDNS))
-        scheduler = Scheduler(service: service) { error in
+                                   hosts: HostsFile(file: hosts, refreshOnStartup: true, flush: flushDNS),
+                                   filter: filter)
+        scheduler = Scheduler(service: service, queue: queue) { error in
             log.error("Reconciliation: \(error, privacy: .public)")
         }
+        scheduler.watch(hosts)
     }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {

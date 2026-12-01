@@ -4,7 +4,7 @@ Site Hours is a native macOS 14+ app for ad hoc and weekly website blocks. Insta
 
 ## Using the app
 
-- The **Now** tab starts a block. Choose one or more groups of websites, set the duration and press the one button, which states what it will do, for example **Block Social and News for 30 min**. Several groups start as one block that covers all of their websites. The app remembers the last choice and duration.
+- The **Now** tab starts a block. Choose one or more groups of websites, set the duration and press the one button, which states the duration, for example **Block for 30 min**. Several groups start as one block that covers all of their websites. The app remembers the last choice and duration.
 - Groups are yours to change. Social (reddit.com, x.com, twitter.com) and News (politiken.dk, berlingske.dk, dr.dk, ekstrabladet.dk, bt.dk) are only the starting set. The plus button after the groups adds one. **Edit**, beside it, is always shown and opens the list of every group, where a group is changed, deleted or added. Websites are entered one per line or separated by commas, and a pasted address such as `https://x.com/home` is reduced to its hostname. Groups are kept in the app's preferences. Editing a group does not change a running block or a schedule.
 - The duration slider is finer where short blocks are chosen: 5-minute steps up to 1 hour, 15-minute steps up to 4 hours, then hourly up to 24 hours. It has no tick marks. The labels 15 min, 1 h, 4 h and 24 h mark the scale, and clicking one jumps to it. Arrow keys move one step. The end time updates as you adjust it.
 - While something is blocked, Now shows each block with a countdown and its end time. **Block more websites** adds an overlapping block. A block cannot be ended early.

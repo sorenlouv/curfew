@@ -42,12 +42,9 @@ struct StartBlock: View {
         return groups.selected.flatMap(\.sites).filter { seen.insert($0).inserted }
     }
     private var names: String { groups.selected.map(\.name).formatted(.list(type: .and)) }
+    /// The chosen groups are already highlighted above, so the button names only the duration.
     private var action: String {
-        switch groups.selected.count {
-        case 0: "Choose websites to block"
-        case 1, 2: "Block \(names) for \(durationText(minutes))"
-        default: "Block \(groups.selected.count) groups for \(durationText(minutes))"
-        }
+        groups.selected.isEmpty ? "Choose websites to block" : "Block for \(durationText(minutes))"
     }
 
     var body: some View {

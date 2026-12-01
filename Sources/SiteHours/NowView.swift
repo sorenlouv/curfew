@@ -85,12 +85,7 @@ struct StartBlock: View {
 
     private var websites: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Websites").sectionLabel()
-                Spacer()
-                // Always here, whatever is selected. Opens the list of every group.
-                Button("Edit groups") { groupsDialog = .list }.buttonStyle(LinkAction())
-            }
+            Text("Websites").sectionLabel()
             Flow(spacing: 8) {
                 ForEach(groups.groups) { group in
                     Button(group.name) { groups.toggle(group) }
@@ -106,6 +101,12 @@ struct StartBlock: View {
                 }
                 .buttonStyle(Chip(selected: false, symbol: true))
                 .help("New group").accessibilityLabel("New group")
+                // Always here, whatever is selected. Opens the list of every group.
+                if !groups.groups.isEmpty {
+                    Button("Edit") { groupsDialog = .list }.buttonStyle(LinkAction())
+                        .frame(height: 30).padding(.leading, 4)
+                        .help("Edit groups").accessibilityLabel("Edit groups")
+                }
             }
             .animation(.snappy(duration: 0.2), value: groups.selection)
             Group {

@@ -290,6 +290,24 @@ final class BlockServiceTests: XCTestCase {
         let command = Command.start(id: UUID(), sites: ["bt.dk"], minutes: 5)
         let initial = try submit(command)
         XCTAssertEqual(try submit(command), initial)
+        XCTAssertEqual(initial.sessions.map(\.name), ["Block Now"])
+        let named = try JSONDecoder().decode(Command.self, from: JSONEncoder().encode(
+            Command.start(id: UUID(), name: " Social ", sites: ["dr.dk"], minutes: 5)))
+        XCTAssertEqual(try submit(named).sessions.map(\.name).sorted(), ["Block Now", "Social"])
+    }
+
+    func testDurationScaleIsFinerForShortBlocks() {
+        let stops = DurationScale.minutes
+        XCTAssertEqual(stops.count, 44)
+        XCTAssertEqual(Array(stops.prefix(3)), [5, 10, 15])
+        XCTAssertEqual(Array(stops[11...13]), [60, 75, 90])
+        XCTAssertEqual(Array(stops[23...25]), [240, 300, 360])
+        XCTAssertEqual(stops.last, 1440)
+        XCTAssertEqual(stops, stops.sorted())
+        // Four hours sits just past the middle of the track.
+        XCTAssertEqual(DurationScale.anchors.map(DurationScale.index), [2, 11, 23, 43])
+        XCTAssertEqual(DurationScale.minutes[DurationScale.index(of: 1)], 5)
+        XCTAssertEqual(DurationScale.minutes[DurationScale.index(of: 100)], 105)
     }
 }
 

@@ -1,81 +1,87 @@
 import Blocking
 import SwiftUI
 
-let orderedDays = [2, 3, 4, 5, 6, 7, 1]
-let weekdays = Set(2...6)
-
-func dayName(_ day: Int) -> String { Calendar.current.shortWeekdaySymbols[day - 1] }
-func clockTime(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
-
-func daysLabel(_ days: Set<Int>) -> String {
-    if days.count == 7 { return "Every day" }
-    if days == weekdays { return "Weekdays" }
-    return orderedDays.filter(days.contains).map(dayName).joined(separator: ", ")
-}
-
-func windowLabel(_ schedule: Schedule) -> String {
-    switch schedule.end {
-    case .localTime(let end):
-        return "\(clockTime(schedule.start))–\(clockTime(end))" + (end <= schedule.start ? " next day" : "")
-    case .duration(let minutes):
-        return "\(clockTime(schedule.start)) for \(minutes) min"
-    }
-}
-
 struct SchedulesView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var edit: Schedule?
-    @State private var creating = false
+    @State private var editing: Schedule?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                ScreenTitle("Schedules")
-                Spacer()
-                Button { creating = true } label: { Label("Create schedule", systemImage: "plus") }
-                    .buttonStyle(PrimaryAction()).disabled(model.state == nil || model.working)
-            }
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Schedules").pageTitle()
             if let state = model.state {
                 if state.schedules.isEmpty {
-                    Text("No schedules yet.").foregroundStyle(.secondary)
-                }
-                ForEach(state.schedules) { schedule in
-                    HStack(alignment: .top, spacing: 12) {
-                        SymbolTile(symbol: "calendar")
-                        VStack(alignment: .leading, spacing: 5) {
-                            Button { edit = schedule } label: {
-                                HStack(spacing: 6) {
-                                    Text(schedule.name).font(.title3.bold())
-                                    Image(systemName: "pencil").font(.caption).foregroundStyle(.secondary)
-                                }
-                            }.buttonStyle(.plain).accessibilityLabel("Edit \(schedule.name)")
-                            Text(windowLabel(schedule)).monospacedDigit()
-                            Text("\(daysLabel(schedule.weekdays)) · \(status(schedule, state))")
-                                .font(.callout).foregroundStyle(.secondary)
-                            DisclosureGroup("\(schedule.sites.count) websites") {
-                                Text(schedule.sites.joined(separator: ", ")).font(.callout).textSelection(.enabled)
-                            }.font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text("No schedules yet. A schedule blocks a set of websites at the same time every week.")
+                        .font(.callout).foregroundStyle(.secondary).card()
+                } else {
+                    TimelineView(.everyMinute) { context in
+                        VStack(spacing: 0) {
+                            ForEach(Array(state.schedules.enumerated()), id: \.element.id) { index, schedule in
+                                if index > 0 { Divider().overlay(Palette.line).padding(.horizontal, 16) }
+                                ScheduleRow(schedule: schedule, now: context.date,
+                                            activeUntil: state.sessions.filter { $0.scheduleID == schedule.id }.map(\.expiry).max(),
+                                            edit: { editing = schedule })
+                            }
                         }
-                        Spacer()
-                        Button(schedule.paused ? "Resume" : "Pause") {
-                            Task { await model.send(.pause(schedule.id, !schedule.paused)) }
-                        }.disabled(model.working)
-                    }.padding(16).background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
                 }
             }
+            Button { editing = Schedule() } label: { Label("New schedule", systemImage: "plus") }
+                .buttonStyle(PrimaryAction(fullWidth: true)).disabled(model.state == nil)
         }
-        .sheet(isPresented: $creating) { ScheduleEditor(schedule: Schedule(), creating: true) }
-        .sheet(item: $edit) { ScheduleEditor(schedule: $0, creating: false) }
+        .sheet(item: $editing) { schedule in
+            ScheduleEditor(schedule: schedule, creating: model.state?.schedules.contains { $0.id == schedule.id } != true)
+        }
+    }
+}
+
+struct ScheduleRow: View {
+    @EnvironmentObject private var model: AppModel
+    let schedule: Schedule
+    let now: Date
+    let activeUntil: Date?
+    let edit: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: edit) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(schedule.name).rowTitle().lineLimit(1)
+                    Text("\(daysLabel(schedule.weekdays)) · \(windowLabel(schedule)) · \(schedule.sites.count == 1 ? "1 website" : "\(schedule.sites.count) websites")")
+                        .font(.callout).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    status.padding(.top, 2)
+                }
+                .opacity(schedule.paused && activeUntil == nil ? 0.55 : 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(schedule.sites.joined(separator: ", "))
+            .accessibilityLabel("Edit \(schedule.name)")
+            Toggle("\(schedule.name) is on", isOn: Binding(get: { !schedule.paused }, set: { on in
+                Task { await model.send(.pause(schedule.id, !on)) }
+            }))
+            .toggleStyle(.switch).labelsHidden().controlSize(.small).disabled(model.working)
+        }
+        .padding(16)
+        .background(hovering ? Palette.ink.opacity(0.04) : .clear)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
-    private func status(_ schedule: Schedule, _ state: BlockState) -> String {
-        if let end = state.sessions.filter({ $0.scheduleID == schedule.id }).map(\.expiry).max() {
-            return "Active until \(relativeTime(end).lowercased())" + (schedule.paused ? " · Paused" : "")
+    @ViewBuilder
+    private var status: some View {
+        if let activeUntil {
+            let until = localCalendar().isDate(now, inSameDayAs: activeUntil) ? clock(activeUntil) : dayAndTime(activeUntil, from: now)
+            Label(schedule.paused ? "Blocking until \(until), then paused" : "Blocking until \(until)", systemImage: "lock.fill")
+                .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Palette.accent)
+        } else if schedule.paused {
+            Label("Paused", systemImage: "pause.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+        } else if let next = schedule.nextStart(after: now, calendar: localCalendar()) {
+            Label("Next \(dayAndTime(next, from: now))", systemImage: "clock")
+                .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
         }
-        if schedule.paused { return "Paused" }
-        if let next = schedule.nextStart(after: Date(), calendar: localCalendar()) {
-            return "Starts \(relativeTime(next).lowercased())"
-        }
-        return "No upcoming start"
     }
 }

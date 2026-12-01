@@ -11,7 +11,7 @@ public struct Session: Identifiable, Codable, Equatable {
 
 public enum Command: Codable {
     case status
-    case start(id: UUID, sites: [String], minutes: Int)
+    case start(id: UUID, name: String? = nil, sites: [String], minutes: Int)
     case save(Schedule)
     case pause(UUID, Bool)
     case delete(UUID)
@@ -54,11 +54,12 @@ public struct BlockState: Codable, Equatable {
     mutating func apply(_ command: Command, at now: Date) throws {
         switch command {
         case .status: break
-        case let .start(id, sites, minutes):
+        case let .start(id, name, sites, minutes):
             try validateDuration(minutes)
             let sites = Sites.expanded(try Sites.normalize(sites))
             guard !sessions.contains(where: { $0.id == id }) else { return }
-            sessions.append(Session(id: id, scheduleID: nil, name: "Block Now", sites: sites,
+            let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            sessions.append(Session(id: id, scheduleID: nil, name: (1...80).contains(name.count) ? name : "Block Now", sites: sites,
                                     start: now, expiry: now.addingTimeInterval(Double(minutes) * 60)))
         case .save(let input):
             var schedule = try input.validated()

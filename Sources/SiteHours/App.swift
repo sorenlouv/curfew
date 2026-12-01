@@ -4,12 +4,14 @@ import SwiftUI
 @main
 struct SiteHoursApp: App {
     @StateObject private var model = AppModel()
+    @StateObject private var groups = GroupStore()
     var body: some Scene {
         Window("Site Hours", id: "main") {
-            Dashboard().environmentObject(model)
+            Dashboard().environmentObject(model).environmentObject(groups)
         }
-        .defaultSize(width: 780, height: 570)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        .defaultSize(width: 480, height: 640)
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
     }
 }
 
@@ -20,6 +22,12 @@ final class AppModel: ObservableObject {
     @Published var working = false
     private var refreshing = false
     private var revision = 0
+    private let call: (Command) async throws -> Reply
+
+    /// The transport can be replaced to show the interface without a helper.
+    init(call: @escaping (Command) async throws -> Reply = AppModel.helper) {
+        self.call = call
+    }
 
     func refresh() async {
         guard !working, !refreshing else { return }
@@ -42,20 +50,21 @@ final class AppModel: ObservableObject {
     }
 
     private func display(_ response: Reply) {
-        if let value = response.state, state != value { state = value }
+        // Blocks start and end, and schedules change, with the same motion wherever they are shown.
+        if let value = response.state, state != value { withAnimation(.smooth(duration: 0.3)) { state = value } }
         let notice = response.error ?? response.warning
         if warning != notice { warning = notice }
     }
 
     private func request(_ command: Command) async -> Reply {
         do {
-            return try await Self.call(command)
+            return try await call(command)
         } catch {
-            return Reply(state: nil, error: "Cannot reach the blocking helper. Install Site Hours using its installer package, then reopen the app. \(error.localizedDescription)")
+            return Reply(state: nil, error: "The helper did not answer. \(error.localizedDescription)")
         }
     }
 
-    private static func call(_ command: Command) async throws -> Reply {
+    nonisolated static func helper(_ command: Command) async throws -> Reply {
         let data = try JSONEncoder().encode(command)
         let connection = NSXPCConnection(machServiceName: serviceName, options: .privileged)
         connection.remoteObjectInterface = NSXPCInterface(with: BlockRPC.self)

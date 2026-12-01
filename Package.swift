@@ -8,6 +8,7 @@ let package = Package(
         .target(name: "Blocking"),
         .executableTarget(name: "SiteHours", dependencies: ["Blocking"]),
         .executableTarget(name: "SiteHoursHelper", dependencies: ["Blocking"]),
-        .testTarget(name: "BlockingTests", dependencies: ["Blocking"])
+        .testTarget(name: "BlockingTests", dependencies: ["Blocking"]),
+        .testTarget(name: "SiteHoursTests", dependencies: ["SiteHours", "Blocking"])
     ]
 )

@@ -1,39 +1,27 @@
 import Blocking
 import SwiftUI
 
-private enum Repetition: String, CaseIterable {
-    case daily = "Every day", weekdays = "Weekdays", choose = "Choose days"
-}
-
 struct ScheduleEditor: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var groups: GroupStore
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Schedule
     @State private var sites: String
-    @State private var duration: String
     @State private var endMinute: Int
-    @State private var useDuration: Bool
-    @State private var repetition: Repetition
+    @State private var endEdited = false
     @State private var confirmDelete = false
     @State private var requestError: String?
     private let creating: Bool
-    private let savedName: String
+    private let saved: Schedule
 
     init(schedule: Schedule, creating: Bool) {
         self.creating = creating
-        savedName = schedule.name
+        saved = schedule
         _draft = State(initialValue: schedule)
-        _sites = State(initialValue: schedule.sites.joined(separator: ", "))
-        _repetition = State(initialValue: schedule.weekdays.count == 7 ? .daily : schedule.weekdays == weekdays ? .weekdays : .choose)
+        _sites = State(initialValue: schedule.sites.joined(separator: "\n"))
         switch schedule.end {
-        case .localTime(let end):
-            _duration = State(initialValue: "30")
-            _endMinute = State(initialValue: end)
-            _useDuration = State(initialValue: false)
-        case .duration(let minutes):
-            _duration = State(initialValue: String(minutes))
-            _endMinute = State(initialValue: 420)
-            _useDuration = State(initialValue: true)
+        case .localTime(let end): _endMinute = State(initialValue: end)
+        case .duration(let minutes): _endMinute = State(initialValue: (schedule.start + minutes) % 1440)
         }
     }
 
@@ -44,107 +32,77 @@ struct ScheduleEditor: View {
               let parsed = try? Sites.parse(sites) else { return nil }
         schedule.name = name
         schedule.sites = parsed
-        if useDuration {
-            guard let minutes = Int(duration), (try? validateDuration(minutes)) != nil else { return nil }
-            schedule.end = .duration(minutes)
-        } else { schedule.end = .localTime(endMinute) }
+        // A schedule saved with a length keeps it until its end time is changed here.
+        if case .localTime = saved.end { schedule.end = .localTime(endMinute) }
+        else if endEdited { schedule.end = .localTime(endMinute) }
         return schedule
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                ScreenTitle(creating ? "New schedule" : "Edit schedule")
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Name").font(.headline)
-                TextField("e.g. Social", text: $draft.name).accessibilityLabel("Schedule name")
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Websites").font(.headline)
+        EditorSheet(title: creating ? "New schedule" : "Edit schedule",
+                    saveTitle: creating ? "Create schedule" : "Save changes",
+                    canSave: prepared != nil && !model.working,
+                    deleteTitle: creating ? nil : "Delete schedule…", error: requestError,
+                    save: { if let prepared { submit(.save(prepared)) } },
+                    delete: { confirmDelete = true }) {
+            Field("Name") { NameField(prompt: "For example Evenings", text: $draft.name) }
+            Field(label: "Websites") {
+                if !groups.groups.isEmpty {
+                    Menu("Use a group") {
+                        ForEach(groups.groups) { group in
+                            Button(group.name) {
+                                sites = group.sites.joined(separator: "\n")
+                                if draft.name.isEmpty { draft.name = group.name }
+                            }
+                        }
+                    }
+                    .menuStyle(.borderlessButton).fixedSize().font(.system(size: 13, weight: .medium))
+                }
+            } content: {
                 WebsiteEditor(text: $sites)
-                if !sites.isEmpty, (try? Sites.parse(sites)) == nil {
-                    Text("Enter domain names separated by commas, spaces or new lines.").font(.caption).foregroundStyle(.red)
-                }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Repeat").font(.headline)
-                Picker("Repeat", selection: $repetition) {
-                    ForEach(Repetition.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                .onChange(of: repetition) { _, choice in
-                    switch choice {
-                    case .daily: draft.weekdays = Set(1...7)
-                    case .weekdays: draft.weekdays = weekdays
-                    case .choose: break
+            Field(label: "Days") {
+                Text(draft.weekdays.isEmpty ? "Choose at least one day" : daysLabel(draft.weekdays))
+                    .font(.callout).foregroundStyle(draft.weekdays.isEmpty ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            } content: {
+                HStack(spacing: 6) {
+                    ForEach(orderedDays, id: \.self) { day in
+                        let on = draft.weekdays.contains(day)
+                        Button(dayName(day)) {
+                            if on { draft.weekdays.remove(day) } else { draft.weekdays.insert(day) }
+                        }
+                        .buttonStyle(DayChip(selected: on))
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                if repetition == .choose {
-                    HStack(spacing: 5) {
-                        ForEach(orderedDays, id: \.self) { day in
-                            Toggle(dayName(day), isOn: Binding(get: { draft.weekdays.contains(day) }, set: { on in
-                                if on { draft.weekdays.insert(day) } else { draft.weekdays.remove(day) }
-                            })).toggleStyle(.button)
-                        }
-                    }
-                }
+                .animation(.snappy(duration: 0.15), value: draft.weekdays)
             }
-            HStack(alignment: .top, spacing: 32) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Start at").font(.headline)
-                    timePicker("Start at", $draft.start)
+            Field("Time") {
+                HStack(spacing: 8) {
+                    Text("From")
+                    timePicker("Start time", $draft.start)
+                    Text("to").padding(.leading, 4)
+                    timePicker("End time", Binding(get: { endMinute }, set: {
+                        endMinute = $0
+                        endEdited = true
+                    }))
+                    if endMinute <= draft.start { Text("the next day").foregroundStyle(.secondary) }
+                    Spacer()
                 }
-                VStack(alignment: .leading, spacing: 7) {
-                    Picker("End rule", selection: $useDuration) {
-                        Text("End at").tag(false)
-                        Text("Duration").tag(true)
-                    }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                    if useDuration {
-                        HStack {
-                            TextField("Minutes", text: $duration).frame(width: 68)
-                            Text("minutes")
-                        }
-                    } else { timePicker("End at", $endMinute) }
-                }
-                Spacer()
+                .font(.system(size: 13))
             }
-            if draft.weekdays.isEmpty {
-                Text("Choose at least one day.").font(.callout).foregroundStyle(.red)
-            } else if useDuration, Int(duration).map({ (try? validateDuration($0)) != nil }) != true {
-                Text("Choose a duration between 1 minute and 7 days.").font(.callout).foregroundStyle(.red)
-            } else {
-                Label(summary, systemImage: "calendar").font(.callout)
-                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.wash, in: RoundedRectangle(cornerRadius: 8))
-            }
-            if let requestError { Text(requestError).font(.callout).foregroundStyle(.red) }
-            Divider()
-            HStack {
-                if !creating {
-                    Button("Delete schedule…", role: .destructive) { confirmDelete = true }
-                        .buttonStyle(.borderless).disabled(model.working)
-                }
-                Spacer()
-                Button(creating ? "Create schedule" : "Save changes") {
-                    if let prepared { submit(.save(prepared)) }
-                }.buttonStyle(PrimaryAction()).keyboardShortcut(.defaultAction)
-                .disabled(prepared == nil || model.working)
+            if let prepared, let first = prepared.nextStart(after: Date(), calendar: localCalendar()) {
+                Label("\(daysLabel(prepared.weekdays)), \(windowLabel(prepared)). First block \(dayAndTime(first)).",
+                      systemImage: "calendar")
+                    .font(.callout).monospacedDigit()
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.wash, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
         }
-        .padding(24).frame(width: 510).background(Palette.paper)
-        .foregroundStyle(Palette.ink).tint(Palette.accent)
-        .alert("Delete \(savedName)?", isPresented: $confirmDelete) {
+        .alert("Delete \(saved.name)?", isPresented: $confirmDelete) {
             Button("Delete schedule", role: .destructive) { submit(.delete(draft.id)) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Active blocks keep their original expiry.") }
-    }
-
-    private var summary: String {
-        var schedule = draft
-        schedule.end = useDuration ? .duration(Int(duration) ?? 0) : .localTime(endMinute)
-        return "\(daysLabel(draft.weekdays)) · \(windowLabel(schedule))"
+        } message: { Text("A block that is already running keeps its end time.") }
     }
 
     private func timePicker(_ title: String, _ minute: Binding<Int>) -> some View {
@@ -155,7 +113,7 @@ struct ScheduleEditor: View {
             minute.wrappedValue = calendar.component(.hour, from: $0) * 60 + calendar.component(.minute, from: $0)
         })
         return DatePicker(title, selection: binding, displayedComponents: .hourAndMinute)
-            .environment(\.timeZone, .gmt).labelsHidden()
+            .environment(\.timeZone, .gmt).labelsHidden().fixedSize()
     }
 
     private func submit(_ command: Command) {
@@ -163,5 +121,19 @@ struct ScheduleEditor: View {
             if await model.send(command) { dismiss() }
             else { requestError = model.warning }
         }
+    }
+}
+
+struct DayChip: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .medium)).lineLimit(1)
+            .frame(maxWidth: .infinity).frame(height: 30)
+            .foregroundStyle(selected ? Palette.onAccent : Palette.ink)
+            .background(selected ? Palette.accent : Palette.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(selected ? Palette.accent : Palette.line))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Rectangle())
     }
 }

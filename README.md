@@ -4,10 +4,12 @@ Site Hours is a native macOS 14+ app for ad hoc and weekly website blocks. Insta
 
 ## Using the app
 
-- In **Block now**, choose News, Social or Custom. News covers politiken.dk, berlingske.dk, dr.dk, ekstrabladet.dk and bt.dk. Custom accepts domains separated by spaces, commas or new lines, and reduces a pasted address such as `https://x.com/home` to its hostname. Drag the horizontal duration slider or use its arrow keys. The first stop is 1 minute, followed by 15-minute steps up to 24 hours. The projected end time updates as you adjust it. Press **Start block** to begin.
-- **Active blocks** shows each session's expiry and blocked hostnames. Choose **Start another block** to add an overlapping session. **Up next** opens the schedules list.
-- In **Schedules**, choose **Create schedule** or click a schedule's name to edit or delete it. Pause and resume are available directly from the list. Days refer to the local start day. Each row shows the next start or active expiry.
-- **Social** runs every day from 23:00 through 07:00 local time. It covers reddit.com, old.reddit.com, twitter.com, x.com and common aliases including www, mobile and the old/new Reddit interfaces. News is available for ad hoc use.
+- The **Now** tab starts a block. Choose a group of websites, set the duration and press the one button, which states what it will do, for example **Block Social for 30 min**. The app remembers the last group and duration.
+- Groups are yours to change. Social (reddit.com, x.com, twitter.com) and News (politiken.dk, berlingske.dk, dr.dk, ekstrabladet.dk, bt.dk) are only the starting set. **Edit** beside the selected group's websites changes or deletes it, and the plus button adds a group. Websites are entered one per line or separated by commas, and a pasted address such as `https://x.com/home` is reduced to its hostname. Groups are kept in the app's preferences. Editing a group does not change a running block or a schedule.
+- The duration slider is finer where short blocks are chosen: 5-minute steps up to 1 hour, 15-minute steps up to 4 hours, then hourly up to 24 hours. It has no tick marks. The labels 15 min, 1 h, 4 h and 24 h mark the scale, and clicking one jumps to it. Arrow keys move one step. The end time updates as you adjust it.
+- While something is blocked, Now shows each block with a countdown and its end time. **Block more websites** adds an overlapping block. A block cannot be ended early.
+- In **Schedules**, click a row to edit or delete a schedule, use its switch to pause or resume it, and press **New schedule** to add one. A schedule has a name, websites, days and a From and To time. Days refer to the local start day. Each row shows the next start or the end of the running block.
+- **Social** is the schedule created at installation. It runs every day from 23:00 through 07:00 local time and covers reddit.com, old.reddit.com, twitter.com, x.com and common aliases including www, mobile and the old/new Reddit interfaces.
 
 ## Scheduling and enforcement
 
@@ -41,7 +43,7 @@ The Copenhagen test clock exercises the following transitions on December 1–2,
 | 06:59:59 | Available | Blocked |
 | 07:00 | Available | Available |
 
-Tests also cover a shared hostname across sessions, edits and deletion during a block, pause and resume, both DST transitions, missed starts, independent helper restarts, invalid inputs, preservation of unrelated hosts-file content, repair of damaged markers, a deleted hosts file, the file watcher, and recovery from an unreadable state file. The firewall tests run against a recorded `pfctl` and pass the generated rules through a dry run of the real parser. `SITE_HOURS_LIVE_DNS=1 swift test --filter LiveLookup` checks the DNS lookup against the network.
+Tests also cover a shared hostname across sessions, edits and deletion during a block, pause and resume, both DST transitions, missed starts, independent helper restarts, invalid inputs, preservation of unrelated hosts-file content, repair of damaged markers, a deleted hosts file, the file watcher, and recovery from an unreadable state file. The firewall tests run against a recorded `pfctl` and pass the generated rules through a dry run of the real parser. `SITE_HOURS_LIVE_DNS=1 swift test --filter LiveLookup` checks the DNS lookup against the network. `SCREENSHOT_DIR=/path/to/folder swift test --filter Screenshot` renders every screen of the app to PNG files, in light and dark, without a helper or an installed build.
 
 The firewall layer has not yet been exercised as root on an installed build. After installing, start a block and run `sudo pfctl -a com.apple/dk.sorenlouv.SiteHours -s rules` to see the loaded rule. The validation below predates it.
 

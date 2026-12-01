@@ -2,74 +2,55 @@ import Blocking
 import SwiftUI
 
 enum AppSection: String, CaseIterable {
-    case block = "Block now"
+    case now = "Now"
     case schedules = "Schedules"
 }
 
 struct Dashboard: View {
     @EnvironmentObject private var model: AppModel
-    @State private var section = AppSection.block
-    @State private var composing = false
-    @State private var preset = WebsitePreset.news
-    @State private var customSites = ""
-    @State private var durationStop = 2.0
+    @State private var section: AppSection
+    @State private var composing: Bool
+
+    init(section: AppSection = .now, composing: Bool = false) {
+        _section = State(initialValue: section)
+        _composing = State(initialValue: composing)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let warning = model.warning {
-                HStack(alignment: .firstTextBaseline) {
-                    Image(systemName: "exclamationmark.triangle")
-                    Text(warning).font(.callout).textSelection(.enabled)
-                    Spacer()
-                    Button("Retry") { Task { await model.refresh() } }
-                }
-                .padding().background(.orange.opacity(0.13))
+            if model.state != nil {
+                SectionSwitcher(selection: $section).padding(.top, 4).padding(.bottom, 20)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    switch section {
-                    case .block:
-                        if let sessions = model.state?.sessions, !sessions.isEmpty, !composing {
-                            ActiveBlocks(sessions: sessions) { composing = true }
-                        } else {
-                            QuickBlock(preset: $preset, customSites: $customSites, stop: $durationStop) {
-                                composing = false
+            if model.state == nil {
+                if let warning = model.warning {
+                    HelperUnavailable(detail: warning)
+                } else {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if let warning = model.warning { Notice(text: warning) }
+                        ZStack(alignment: .top) {
+                            switch section {
+                            case .now:
+                                NowView(composing: $composing) { section = .schedules }.transition(.opacity)
+                            case .schedules:
+                                SchedulesView().transition(.opacity)
                             }
                         }
-                        if composing, let sessions = model.state?.sessions, !sessions.isEmpty {
-                            Button { composing = false } label: {
-                                Label("View active blocks (\(sessions.count))", systemImage: "lock")
-                            }.buttonStyle(.link)
-                        } else if let schedules = model.state?.schedules {
-                            UpcomingSchedule(schedules: schedules) { section = .schedules }
-                        }
-                    case .schedules:
-                        SchedulesView()
+                        .animation(.smooth(duration: 0.25), value: section)
                     }
+                    .padding(.horizontal, 24).padding(.bottom, 24)
+                    .frame(maxWidth: 480).frame(maxWidth: .infinity)
+                    .animation(.smooth(duration: 0.25), value: model.warning)
                 }
-                .padding(32)
-                .frame(maxWidth: 820, alignment: .leading)
-                .frame(maxWidth: .infinity)
             }
         }
+        .frame(minWidth: 440, minHeight: 560)
         .background(Palette.paper)
         .foregroundStyle(Palette.ink)
         .tint(Palette.accent)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                HStack(spacing: 8) {
-                    SymbolTile(symbol: "hourglass", size: 26)
-                    Text("Site Hours").font(.headline)
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Picker("Section", selection: $section) {
-                    ForEach(AppSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
-            }
-        }
-        .toolbarBackground(Palette.paper, for: .windowToolbar)
-        .frame(minWidth: 610, minHeight: 470)
         .task {
             while !Task.isCancelled {
                 await model.refresh()
@@ -79,135 +60,67 @@ struct Dashboard: View {
     }
 }
 
-enum Palette {
-    private static func adaptive(_ light: Int, _ dark: Int) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: CGFloat(rgb >> 16) / 255,
-                           green: CGFloat((rgb >> 8) & 255) / 255,
-                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
-        })
-    }
+/// The two top-level pages. The selection slides between them.
+struct SectionSwitcher: View {
+    @Binding var selection: AppSection
+    @Namespace private var namespace
 
-    static let paper = adaptive(0xFCFCF8, 0x1B201F)
-    static let ink = adaptive(0x20352E, 0xE9EFE9)
-    static let accent = adaptive(0x176049, 0x98DBC0)
-    static let onAccent = adaptive(0xFFFFFF, 0x112C23)
-    static let wash = adaptive(0xEAF2E8, 0x27382F)
-    static let surface = adaptive(0xF3F4EF, 0x272D29)
-}
-
-struct PrimaryAction: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline).padding(.horizontal, 16).padding(.vertical, 10)
-            .foregroundStyle(Palette.onAccent)
-            .background(Palette.accent, in: RoundedRectangle(cornerRadius: 9))
-            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
-    }
-}
-
-struct SymbolTile: View {
-    let symbol: String
-    var size: CGFloat = 34
     var body: some View {
-        Image(systemName: symbol).foregroundStyle(Palette.accent)
-            .frame(width: size, height: size)
-            .background(Palette.wash, in: RoundedRectangle(cornerRadius: size / 3.5))
-            .accessibilityHidden(true)
-    }
-}
-
-struct ScreenTitle: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text).font(.system(size: 34, weight: .semibold)).tracking(-1.3)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-struct WebsiteEditor: View {
-    @Binding var text: String
-    var body: some View {
-        TextEditor(text: $text)
-            .font(.body.monospaced()).scrollContentBackground(.hidden).padding(5)
-            .frame(height: 74).background(.background, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
-            .accessibilityLabel("Websites, separated by commas, spaces or new lines")
-    }
-}
-
-struct UpcomingSchedule: View {
-    let schedules: [Schedule]
-    let open: () -> Void
-    var body: some View {
-        TimelineView(.everyMinute) { context in
-            let now = context.date
-            if let (schedule, start) = schedules.compactMap({ schedule in
-                schedule.nextStart(after: now, calendar: localCalendar()).map { (schedule, $0) }
-            }).min(by: { $0.1 < $1.1 }) {
-                VStack(spacing: 14) {
-                    Divider()
-                    Button(action: open) {
-                        HStack(spacing: 12) {
-                            SymbolTile(symbol: "calendar")
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Up next").font(.caption).foregroundStyle(.secondary)
-                                Text(schedule.name).font(.headline)
+        HStack(spacing: 0) {
+            ForEach(AppSection.allCases, id: \.self) { section in
+                Button { selection = section } label: {
+                    Text(section.rawValue)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(section == selection ? AnyShapeStyle(Palette.ink) : AnyShapeStyle(.secondary))
+                        .frame(width: 104, height: 26)
+                        .background {
+                            if section == selection {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.raised)
+                                    .shadow(color: .black.opacity(0.12), radius: 1.5, y: 0.5)
+                                    .matchedGeometryEffect(id: "selection", in: namespace)
                             }
-                            Spacer()
-                            Text(relativeTime(start, from: now)).monospacedDigit()
-                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                        }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                        }
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(section == selection ? .isSelected : [])
             }
         }
+        .padding(3)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .animation(.snappy(duration: 0.25), value: selection)
     }
 }
 
-func relativeTime(_ date: Date, from now: Date = Date()) -> String {
-    let calendar = localCalendar()
-    let time = date.formatted(date: .omitted, time: .shortened)
-    if calendar.isDate(now, inSameDayAs: date) { return "Today at \(time)" }
-    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
-       calendar.isDate(tomorrow, inSameDayAs: date) { return "Tomorrow at \(time)" }
-    return date.formatted(date: .abbreviated, time: .shortened)
-}
-
-struct ActiveBlocks: View {
-    let sessions: [Session]
-    let compose: () -> Void
+/// A problem that leaves the app usable, such as a degraded blocking layer.
+struct Notice: View {
+    let text: String
     var body: some View {
-        HStack {
-            ScreenTitle("Active blocks")
-            Spacer()
-            Button("Start another block", action: compose).buttonStyle(PrimaryAction())
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(text).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
         }
-        ForEach(sessions.sorted { $0.expiry < $1.expiry }) { session in
-            HStack(alignment: .top, spacing: 12) {
-                SymbolTile(symbol: "lock")
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(title(session)).font(.headline)
-                    DisclosureGroup("\(session.sites.count) blocked hostnames") {
-                        Text(session.sites.joined(separator: ", ")).font(.callout).textSelection(.enabled)
-                    }.fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text("Until").font(.caption).foregroundStyle(.secondary)
-                    Text(relativeTime(session.expiry)).monospacedDigit()
-                }
-            }.padding(16).background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
-        }
+        .padding(12)
+        .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
+}
 
-    private func title(_ session: Session) -> String {
-        guard session.scheduleID == nil else { return session.name }
-        if session.sites == Sites.expanded(Sites.news) { return "News" }
-        if session.sites == Sites.expanded(Sites.social) { return "Social" }
-        return session.name == "Block Now" ? "Custom block" : session.name
+/// Shown in place of the pages when the helper has never answered.
+struct HelperUnavailable: View {
+    @EnvironmentObject private var model: AppModel
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
+            Text("Site Hours can't reach its helper").pageTitle().multilineTextAlignment(.center)
+            Text("Blocking runs in a background helper. Install Site Hours with its installer package, then try again.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Try again") { Task { await model.refresh() } }.buttonStyle(PrimaryAction()).padding(.top, 8)
+            Text(detail).font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 8)
+        }
+        .frame(maxWidth: 340).padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -9,7 +9,8 @@ struct ScheduleEditor: View {
     /// A website being typed into the table. It is saved with the rest, so nothing typed is lost.
     @State private var siteDraft: SiteDraft?
     @State private var endMinute: Int
-    @State private var endEdited = false
+    /// Set once the time is changed here, which turns a saved length into an end time.
+    @State private var timeEdited = false
     @State private var confirmDelete = false
     @State private var requestError: String?
     private let creating: Bool
@@ -34,9 +35,10 @@ struct ScheduleEditor: View {
               let parsed = try? Sites.normalize(typed) else { return nil }
         schedule.name = name
         schedule.sites = parsed
-        // A schedule saved with a length keeps it until its end time is changed here.
+        // A schedule saved with a length keeps it until its time is changed here. The track then
+        // shows exactly what is saved.
         if case .localTime = saved.end { schedule.end = .localTime(endMinute) }
-        else if endEdited { schedule.end = .localTime(endMinute) }
+        else if timeEdited { schedule.end = .localTime(endMinute) }
         return schedule
     }
 
@@ -67,19 +69,16 @@ struct ScheduleEditor: View {
                 }
                 .animation(.snappy(duration: 0.15), value: draft.weekdays)
             }
-            Field("Time") {
-                HStack(spacing: 8) {
-                    Text("From")
-                    timePicker("Start time", $draft.start)
-                    Text("to").padding(.leading, 4)
-                    timePicker("End time", Binding(get: { endMinute }, set: {
-                        endMinute = $0
-                        endEdited = true
-                    }))
-                    if endMinute <= draft.start { Text("the next day").foregroundStyle(.secondary) }
-                    Spacer()
-                }
-                .font(.system(size: 13))
+            Field(label: "Time") {
+                Text(lengthText).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+            } content: {
+                DayTrack(start: Binding(get: { draft.start }, set: {
+                    draft.start = $0
+                    timeEdited = true
+                }), end: Binding(get: { endMinute }, set: {
+                    endMinute = $0
+                    timeEdited = true
+                }))
             }
             if let prepared, let first = prepared.nextStart(after: Date(), calendar: localCalendar()) {
                 Label("\(daysLabel(prepared.weekdays)), \(windowLabel(prepared)). First block \(dayAndTime(first)).",
@@ -95,15 +94,10 @@ struct ScheduleEditor: View {
         } message: { Text("A block that is already running keeps its end time.") }
     }
 
-    private func timePicker(_ title: String, _ minute: Binding<Int>) -> some View {
-        // Use UTC for the reference date so every civil minute can be selected, even on DST transition days.
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        let binding = Binding(get: { Date(timeIntervalSinceReferenceDate: Double(minute.wrappedValue * 60)) }, set: {
-            minute.wrappedValue = calendar.component(.hour, from: $0) * 60 + calendar.component(.minute, from: $0)
-        })
-        return DatePicker(title, selection: binding, displayedComponents: .hourAndMinute)
-            .environment(\.timeZone, .gmt).labelsHidden().fixedSize()
+    /// "3 hours". A saved length longer than a day is shown as it is until the time is changed.
+    private var lengthText: String {
+        if !timeEdited, case .duration(let minutes) = saved.end { return durationText(minutes) }
+        return durationText(windowLength(draft.start, endMinute))
     }
 
     private func submit(_ command: Command) {

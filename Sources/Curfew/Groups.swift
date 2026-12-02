@@ -83,6 +83,8 @@ struct EditorSheet<Content: View>: View {
     let canSave: Bool
     var deleteTitle: String?
     var error: String?
+    /// Off while a field in the form needs Return and Escape for itself.
+    var shortcuts = true
     let save: () -> Void
     var delete: () -> Void = {}
     /// Replaces closing the sheet, for a form that is one step inside a larger sheet.
@@ -101,9 +103,10 @@ struct EditorSheet<Content: View>: View {
                         .buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(.red)
                 }
                 Spacer()
-                Button("Cancel") { (cancel ?? { dismiss() })() }.buttonStyle(SecondaryAction()).keyboardShortcut(.cancelAction)
+                Button("Cancel") { (cancel ?? { dismiss() })() }.buttonStyle(SecondaryAction())
+                    .keyboardShortcut(shortcuts ? .cancelAction : nil)
                 Button(saveTitle, action: save).buttonStyle(PrimaryAction())
-                    .keyboardShortcut(.defaultAction).disabled(!canSave)
+                    .keyboardShortcut(shortcuts ? .defaultAction : nil).disabled(!canSave)
             }
             .padding(.top, 4)
         }
@@ -140,7 +143,8 @@ struct NameField: View {
     let prompt: String
     @Binding var text: String
     var body: some View {
-        TextField(prompt, text: $text).textFieldStyle(.plain)
+        // A plain field draws its placeholder in the sheet's ink colour unless the prompt has its own.
+        TextField(prompt, text: $text, prompt: Text(prompt).foregroundColor(Palette.ink.opacity(0.4))).textFieldStyle(.plain)
             .padding(.horizontal, 10).frame(height: 32).field()
     }
 }

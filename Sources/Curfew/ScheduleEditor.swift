@@ -3,10 +3,11 @@ import SwiftUI
 
 struct ScheduleEditor: View {
     @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var groups: GroupStore
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Schedule
-    @State private var sites: String
+    @State private var sites: [String]
+    /// A website being typed into the table. It is saved with the rest, so nothing typed is lost.
+    @State private var siteDraft: SiteDraft?
     @State private var endMinute: Int
     @State private var endEdited = false
     @State private var confirmDelete = false
@@ -18,7 +19,7 @@ struct ScheduleEditor: View {
         self.creating = creating
         saved = schedule
         _draft = State(initialValue: schedule)
-        _sites = State(initialValue: schedule.sites.joined(separator: "\n"))
+        _sites = State(initialValue: schedule.sites)
         switch schedule.end {
         case .localTime(let end): _endMinute = State(initialValue: end)
         case .duration(let minutes): _endMinute = State(initialValue: (schedule.start + minutes) % 1440)
@@ -29,7 +30,8 @@ struct ScheduleEditor: View {
         var schedule = draft
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...80).contains(name.count), !schedule.weekdays.isEmpty,
-              let parsed = try? Sites.parse(sites) else { return nil }
+              let typed = siteDraft.map({ $0.applied(to: sites) }) ?? sites,
+              let parsed = try? Sites.normalize(typed) else { return nil }
         schedule.name = name
         schedule.sites = parsed
         // A schedule saved with a length keeps it until its end time is changed here.
@@ -43,25 +45,12 @@ struct ScheduleEditor: View {
                     saveTitle: creating ? "Create schedule" : "Save changes",
                     canSave: prepared != nil && !model.working,
                     deleteTitle: creating ? nil : "Delete schedule…", error: requestError,
+                    // Return and Escape belong to the website row while one is being typed.
+                    shortcuts: siteDraft == nil,
                     save: { if let prepared { submit(.save(prepared)) } },
                     delete: { confirmDelete = true }) {
             Field("Name") { NameField(prompt: "For example Evenings", text: $draft.name) }
-            Field(label: "Websites") {
-                if !groups.groups.isEmpty {
-                    Menu("Use a group") {
-                        ForEach(groups.groups) { group in
-                            Button(group.name) {
-                                sites = group.sites.joined(separator: "\n")
-                                if draft.name.isEmpty { draft.name = group.name }
-                            }
-                        }
-                    }
-                    .menuStyle(.borderlessButton).fixedSize().font(.system(size: 13, weight: .medium))
-                    .padding(.trailing, -5) // The menu's own inset, so its arrow ends at the field's edge.
-                }
-            } content: {
-                WebsiteEditor(text: $sites)
-            }
+            Field("Websites") { SiteTable(sites: $sites, draft: $siteDraft) }
             Field(label: "Days") {
                 Text(draft.weekdays.isEmpty ? "Choose at least one day" : daysLabel(draft.weekdays))
                     .font(.callout).foregroundStyle(draft.weekdays.isEmpty ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))

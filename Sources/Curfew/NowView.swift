@@ -54,7 +54,7 @@ struct StartBlock: View {
                     Label("Active blocks (\(activeCount))", systemImage: "chevron.left")
                 }.buttonStyle(LinkAction())
             }
-            Text(activeCount > 0 ? "Block more websites" : "Start a block").pageTitle()
+            Text(activeCount > 0 ? "Block more websites" : "Block websites").pageTitle()
             VStack(alignment: .leading, spacing: 20) {
                 websites
                 Divider().overlay(Palette.line)

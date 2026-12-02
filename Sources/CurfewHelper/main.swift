@@ -48,7 +48,7 @@ private final class Daemon: NSObject, NSXPCListenerDelegate {
 guard geteuid() == 0, CommandLine.arguments.count == 2 else { exit(EX_USAGE) }
 let requirement = CommandLine.arguments[1]
 guard requirement.range(of: #"^cdhash H"[a-f0-9]{40}"$"#, options: .regularExpression) != nil else { exit(EX_CONFIG) }
-let storage = URL(fileURLWithPath: "/private/var/db/dk.sorenlouv.SiteHours", isDirectory: true)
+let storage = URL(fileURLWithPath: "/private/var/db/dk.sorenlouv.Curfew", isDirectory: true)
 umask(0o077)
 try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true,
                                         attributes: [.posixPermissions: 0o700])

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import Blocking
-@testable import SiteHours
+@testable import Curfew
 
 /// Renders every screen to a PNG so layout can be reviewed without installing the app.
 /// It runs on request: SCREENSHOT_DIR=/path/to/folder swift test --filter Screenshot

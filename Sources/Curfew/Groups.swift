@@ -65,6 +65,14 @@ final class GroupStore: ObservableObject {
     private func persist() {
         storage?.set(try? JSONEncoder().encode(groups), forKey: "groups")
     }
+
+    /// The app was called Site Hours, and its groups, choice and duration were kept under that
+    /// name. They are copied once, while this app has saved none of its own.
+    nonisolated static let keys = ["groups", "selectedGroups", "selectedGroup", "duration"]
+    nonisolated static func adopt(_ old: [String: Any]?, into storage: UserDefaults) {
+        guard let old, !keys.contains(where: { storage.object(forKey: $0) != nil }) else { return }
+        for key in keys { if let value = old[key] { storage.set(value, forKey: key) } }
+    }
 }
 
 /// A sheet with a title, a form and one row of actions. Destructive actions sit on the left,

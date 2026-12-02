@@ -2,8 +2,10 @@ import Foundation
 
 /// A separate marker pair lets SelfControl or another hosts-file manager coexist with this app.
 public final class HostsFile {
-    private static let begin = "# BEGIN SITE HOURS"
-    private static let end = "# END SITE HOURS"
+    private static let begin = "# BEGIN CURFEW"
+    private static let end = "# END CURFEW"
+    /// Written when the app was called Site Hours. Such a section is removed, never written.
+    private static let markers = [(begin, end), ("# BEGIN SITE HOURS", "# END SITE HOURS")]
     private static let standard = "127.0.0.1\tlocalhost\n255.255.255.255\tbroadcasthost\n::1\tlocalhost\n"
     let file: URL
     private let flush: () throws -> Void
@@ -25,10 +27,10 @@ public final class HostsFile {
         var kept: [Substring] = []
         var inside = false
         for line in original.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.contains(begin) {
+            if markers.contains(where: { line.contains($0.0) }) {
                 if kept.last == "" { kept.removeLast() }
                 inside = true
-            } else if line.contains(end) {
+            } else if markers.contains(where: { line.contains($0.1) }) {
                 // Entries orphaned by a deleted begin marker sit directly above as address pairs.
                 while !inside, kept.count >= 2, let name = sink(kept[kept.count - 1], "::"),
                       sink(kept[kept.count - 2], "0.0.0.0") == name {
@@ -44,18 +46,21 @@ public final class HostsFile {
     }
 
     static func render(_ original: String, sites: Set<String>) -> String {
-        let header = "\n" + begin + "\n"
-        let footer = end + "\n"
+        func marked(_ text: String) -> Bool { markers.contains { text.contains($0.0) || text.contains($0.1) } }
         var base = original
-        if original.contains(begin) || original.contains(end) {
+        if marked(original) {
             // An intact section is cut out byte for byte, which restores the file exactly at expiry.
-            if let from = original.range(of: header),
-               let to = original.range(of: "\n" + footer, range: from.upperBound..<original.endIndex) {
-                base.removeSubrange(from.lowerBound..<to.upperBound)
+            for (begin, end) in markers {
+                if let from = base.range(of: "\n" + begin + "\n"),
+                   let to = base.range(of: "\n" + end + "\n", range: from.upperBound..<base.endIndex) {
+                    base.removeSubrange(from.lowerBound..<to.upperBound)
+                }
             }
-            if base.contains(begin) || base.contains(end) { base = repaired(original) }
+            if marked(base) { base = repaired(original) }
         }
         guard !sites.isEmpty else { return base }
+        let header = "\n" + begin + "\n"
+        let footer = end + "\n"
         let rules = sites.sorted().map { "0.0.0.0\t\($0)\n::\t\($0)\n" }.joined()
         return base + header + rules + footer
     }
@@ -67,7 +72,7 @@ public final class HostsFile {
             let desired = Data(Self.render(content, sites: sites).utf8)
             if desired != original {
                 // Stage on the same volume. replaceItemAt retains the original item's metadata.
-                let temp = file.deletingLastPathComponent().appendingPathComponent(".site-hours-\(UUID().uuidString)")
+                let temp = file.deletingLastPathComponent().appendingPathComponent(".curfew-\(UUID().uuidString)")
                 defer { try? FileManager.default.removeItem(at: temp) }
                 try desired.write(to: temp, options: .withoutOverwriting)
                 guard try Data(contentsOf: file) == original else { throw InputError("The hosts file changed during an update. Retrying.") }

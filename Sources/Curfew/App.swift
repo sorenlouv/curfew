@@ -2,11 +2,16 @@ import Blocking
 import SwiftUI
 
 @main
-struct SiteHoursApp: App {
+struct CurfewApp: App {
     @StateObject private var model = AppModel()
     @StateObject private var groups = GroupStore()
+
+    init() {
+        GroupStore.adopt(UserDefaults.standard.persistentDomain(forName: "dk.sorenlouv.SiteHours"), into: .standard)
+    }
+
     var body: some Scene {
-        Window("Site Hours", id: "main") {
+        Window("Curfew", id: "main") {
             Dashboard().environmentObject(model).environmentObject(groups)
         }
         .defaultSize(width: 480, height: 640)

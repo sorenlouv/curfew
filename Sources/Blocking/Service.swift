@@ -1,6 +1,6 @@
 import Foundation
 
-public let serviceName = "dk.sorenlouv.SiteHours.helper"
+public let serviceName = "dk.sorenlouv.Curfew.helper"
 
 @objc public protocol BlockRPC {
     func perform(_ request: Data, withReply reply: @escaping (Data) -> Void)

@@ -113,8 +113,8 @@ struct HelperUnavailable: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
-            Text("Site Hours can't reach its helper").pageTitle().multilineTextAlignment(.center)
-            Text("Blocking runs in a background helper. Install Site Hours with its installer package, then try again.")
+            Text("Curfew can't reach its helper").pageTitle().multilineTextAlignment(.center)
+            Text("Blocking runs in a background helper. Install Curfew with its installer package, then try again.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Try again") { Task { await model.refresh() } }.buttonStyle(PrimaryAction()).padding(.top, 8)
             Text(detail).font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center)

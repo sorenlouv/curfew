@@ -1,24 +1,44 @@
 #!/bin/sh
 set -eu
 [ "$3" = "/" ] || exit 0
-label=dk.sorenlouv.SiteHours.helper
+label=dk.sorenlouv.Curfew.helper
+# The app was called Site Hours. An installation of that version is moved over and removed.
+old=dk.sorenlouv.SiteHours
 
-# An app that is open during installation is the previous build, which the new helper refuses.
+# An app that is open during installation is a previous build, which the new helper refuses.
 # Close it here and open the new build once the helper runs.
 reopen=false
-if /usr/bin/pgrep -x SiteHours >/dev/null 2>&1; then
-    reopen=true
-    /usr/bin/killall SiteHours 2>/dev/null || true
-    tries=0
-    while /usr/bin/pgrep -x SiteHours >/dev/null 2>&1; do
-        tries=$((tries + 1))
-        if [ "$tries" -gt 25 ]; then
-            /usr/bin/killall -9 SiteHours 2>/dev/null || true
-            break
-        fi
-        /bin/sleep 0.2
-    done
+for name in Curfew SiteHours; do
+    if /usr/bin/pgrep -x "$name" >/dev/null 2>&1; then
+        reopen=true
+        /usr/bin/killall "$name" 2>/dev/null || true
+        tries=0
+        while /usr/bin/pgrep -x "$name" >/dev/null 2>&1; do
+            tries=$((tries + 1))
+            if [ "$tries" -gt 25 ]; then
+                /usr/bin/killall -9 "$name" 2>/dev/null || true
+                break
+            fi
+            /bin/sleep 0.2
+        done
+    fi
+done
+
+if /bin/launchctl print "system/$old.helper" >/dev/null 2>&1; then
+    /bin/launchctl bootout "system/$old.helper"
 fi
+# Schedules, running blocks and the firewall enable reference carry over to the new helper.
+if [ -d "/private/var/db/$old" ] && [ ! -e "/private/var/db/dk.sorenlouv.Curfew" ]; then
+    /bin/mv "/private/var/db/$old" "/private/var/db/dk.sorenlouv.Curfew"
+fi
+# The new helper loads its rules into its own anchor and removes the old hosts section itself.
+/sbin/pfctl -a "com.apple/$old" -F rules >/dev/null 2>&1 || true
+/sbin/pfctl -a "com.apple/$old" -F Tables >/dev/null 2>&1 || true
+/bin/rm -f "/Library/LaunchDaemons/$old.helper.plist" "/Library/PrivilegedHelperTools/$old.helper"
+if [ -d "/Applications/Site Hours.app" ]; then
+    /bin/rm -rf "/Applications/Site Hours.app"
+fi
+/usr/sbin/pkgutil --forget "$old.installer" >/dev/null 2>&1 || true
 
 if /bin/launchctl print "system/$label" >/dev/null 2>&1; then
     /bin/launchctl bootout "system/$label"
@@ -29,6 +49,6 @@ fi
 if [ "$reopen" = true ]; then
     user=$(/usr/bin/stat -f %u /dev/console 2>/dev/null || echo 0)
     if [ "$user" -gt 0 ]; then
-        /bin/launchctl asuser "$user" /usr/bin/sudo -u "#$user" /usr/bin/open "/Applications/Site Hours.app" || true
+        /bin/launchctl asuser "$user" /usr/bin/sudo -u "#$user" /usr/bin/open "/Applications/Curfew.app" || true
     fi
 fi

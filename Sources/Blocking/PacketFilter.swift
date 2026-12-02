@@ -25,7 +25,7 @@ public final class PacketFilter {
 
     /// The stock /etc/pf.conf evaluates every anchor below com.apple, so the main ruleset,
     /// which system services extend at run time, is never edited or reloaded.
-    static let anchor = "com.apple/dk.sorenlouv.SiteHours"
+    static let anchor = "com.apple/dk.sorenlouv.Curfew"
     private let rules: URL
     private let tokenFile: URL
     private let pfctl: Tool

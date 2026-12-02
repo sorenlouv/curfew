@@ -153,18 +153,18 @@ final class BlockServiceTests: XCTestCase {
         try submit(.delete(try XCTUnwrap(try submit().schedules.single).id))
         try submit(.start(id: UUID(), sites: ["dr.dk"], minutes: 30))
         let stale = "0.0.0.0\tgone.test\n::\tgone.test\n"
-        let section = "# BEGIN SITE HOURS\n" + stale + "# END SITE HOURS\n"
+        let section = "# BEGIN CURFEW\n" + stale + "# END CURFEW\n"
         for damaged in [
-            original + "\n# BEGIN SITE HOURS\nunexpected",                              // end marker deleted
-            original + "\nunexpected\n" + stale + "# END SITE HOURS\n",                 // begin marker deleted
+            original + "\n# BEGIN CURFEW\nunexpected",                              // end marker deleted
+            original + "\nunexpected\n" + stale + "# END CURFEW\n",                 // begin marker deleted
             original + "\n" + section + "unexpected\n" + section,                       // section duplicated
-            original + "\n# END SITE HOURS\nunexpected\n# BEGIN SITE HOURS\n" + stale   // markers swapped
+            original + "\n# END CURFEW\nunexpected\n# BEGIN CURFEW\n" + stale   // markers swapped
         ] {
             try Data(damaged.utf8).write(to: hosts)
             try submit()
             let repaired = try String(contentsOf: hosts)
-            XCTAssertEqual(repaired.components(separatedBy: "# BEGIN SITE HOURS\n").count, 2, damaged)
-            XCTAssertEqual(repaired.components(separatedBy: "# END SITE HOURS\n").count, 2, damaged)
+            XCTAssertEqual(repaired.components(separatedBy: "# BEGIN CURFEW\n").count, 2, damaged)
+            XCTAssertEqual(repaired.components(separatedBy: "# END CURFEW\n").count, 2, damaged)
             XCTAssertTrue(repaired.contains("\nunexpected\n"), damaged)
             XCTAssertFalse(repaired.contains("gone.test"), damaged)
             try assertHosts(Set(Sites.expanded(["dr.dk"])))
@@ -172,6 +172,21 @@ final class BlockServiceTests: XCTestCase {
         time("2026-12-01T23:20:00+01:00")
         XCTAssertTrue(try submit().sessions.isEmpty)
         XCTAssertEqual(try String(contentsOf: hosts), original + "\nunexpected\n")
+    }
+
+    func testSectionWrittenUnderTheSiteHoursNameIsReplaced() throws {
+        try submit(.delete(try XCTUnwrap(try submit().schedules.single).id))
+        let legacy = "\n# BEGIN SITE HOURS\n0.0.0.0\tgone.test\n::\tgone.test\n# END SITE HOURS\n"
+        try Data((original + legacy).utf8).write(to: hosts)
+        try submit()
+        XCTAssertEqual(try String(contentsOf: hosts), original)
+        try Data((original + legacy).utf8).write(to: hosts)
+        try submit(.start(id: UUID(), sites: ["dr.dk"], minutes: 30))
+        XCTAssertFalse(try String(contentsOf: hosts).contains("SITE HOURS"))
+        try assertHosts(Set(Sites.expanded(["dr.dk"])))
+        time("2026-12-01T23:20:00+01:00")
+        XCTAssertTrue(try submit().sessions.isEmpty)
+        XCTAssertEqual(try String(contentsOf: hosts), original)
     }
 
     func testDeletedHostsFileIsRecreatedDuringABlock() throws {

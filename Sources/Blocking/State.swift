@@ -20,7 +20,7 @@ public enum Command: Codable {
 public struct BlockState: Codable, Equatable {
     public private(set) var schedules: [Schedule]
     public private(set) var sessions: [Session] = []
-    public init(schedules: [Schedule] = [.social]) { self.schedules = schedules }
+    public init(schedules: [Schedule] = []) { self.schedules = schedules }
 
     public var blockedSites: Set<String> { Set(sessions.flatMap(\.sites)) }
 

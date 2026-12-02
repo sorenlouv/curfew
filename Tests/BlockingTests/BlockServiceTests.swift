@@ -18,6 +18,8 @@ final class BlockServiceTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         try Data(original.utf8).write(to: hosts)
         time("2026-12-01T22:50:00+01:00")
+        // Most tests start from a nightly 23:00–07:00 Social schedule.
+        try JSONEncoder().encode(BlockState(schedules: [.social])).write(to: stateFile)
         restart()
     }
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
@@ -67,6 +69,15 @@ final class BlockServiceTests: XCTestCase {
         XCTAssertTrue(try submit().sessions.isEmpty)
         XCTAssertEqual(try String(contentsOf: hosts), original)
         XCTAssertEqual(flushes, 4)
+    }
+
+    func testAFreshInstallHasNoSchedules() throws {
+        try FileManager.default.removeItem(at: stateFile)
+        restart()
+        XCTAssertTrue(try submit().schedules.isEmpty)
+        time("2026-12-01T23:30:00+01:00")
+        XCTAssertTrue(try submit().sessions.isEmpty)
+        XCTAssertEqual(try String(contentsOf: hosts), original)
     }
 
     func testRestartInsideOrAfterMissedWindow() throws {
@@ -250,7 +261,7 @@ final class BlockServiceTests: XCTestCase {
         restart()
         let fresh = try submit()
         XCTAssertTrue(fresh.sessions.isEmpty)
-        XCTAssertEqual(fresh.schedules.map(\.name), ["Social"])
+        XCTAssertTrue(fresh.schedules.isEmpty)
         XCTAssertEqual(try String(contentsOf: hosts), original)
     }
 

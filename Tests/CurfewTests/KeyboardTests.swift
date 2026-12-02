@@ -188,6 +188,57 @@ final class KeyboardTests: XCTestCase {
         XCTAssertNil(sent.started)
     }
 
+    /// A block whose websites don't fit on its line shows them all with Space, and hides them again.
+    func testEveryWebsiteOfABlockFromTheKeyboard() throws {
+        let now = Date()
+        let news = Session(id: UUID(), scheduleID: nil, name: "News", sites: ["dr.dk"], start: now, expiry: now.addingTimeInterval(1800))
+        let many = Session(id: UUID(), scheduleID: nil, name: "Distractions", sites: (1...10).map { "website-\($0).com" },
+                           start: now, expiry: now.addingTimeInterval(3600))
+        var composed = 0
+        let keyboard = try open(ActiveBlocks(sessions: [news, many]) { composed += 1 }.padding(24), SentCommands().model())
+        let height = { keyboard.window.contentView?.fittingSize.height ?? 0 }
+        let collapsed = height()
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inSwiftUIControl, "Tab goes to the block whose websites don't fit")
+        keyboard.press(.space)
+        keyboard.settle(0.4)
+        XCTAssertGreaterThan(height(), collapsed, "Space shows every website")
+        if let path = ProcessInfo.processInfo.environment["EXPANDED_SNAPSHOT"] { keyboard.snapshot(path) }
+        keyboard.press(.space)
+        keyboard.settle(0.4)
+        XCTAssertEqual(height(), collapsed, "and Space again hides them")
+        keyboard.press(.returnKey)
+        XCTAssertEqual(composed, 1, "Return still blocks more websites")
+    }
+
+    func testClickingABlockShowsEveryWebsite() throws {
+        let now = Date()
+        let many = Session(id: UUID(), scheduleID: nil, name: "Distractions", sites: (1...10).map { "website-\($0).com" },
+                           start: now, expiry: now.addingTimeInterval(3600))
+        var composed = 0
+        let keyboard = try open(ActiveBlocks(sessions: [many]) { composed += 1 }.padding(24), SentCommands().model())
+        let height = { keyboard.window.contentView?.fittingSize.height ?? 0 }
+        let collapsed = height()
+        // Clicks down the middle of the page until one lands on the block.
+        let top = try XCTUnwrap(keyboard.window.contentView).bounds.height
+        for y in stride(from: top - 40, to: top - 160, by: -5) where height() == collapsed {
+            click(keyboard.window, at: CGPoint(x: 200, y: y))
+        }
+        XCTAssertGreaterThan(height(), collapsed, "a click shows every website")
+        let expanded = height()
+        click(keyboard.window, at: CGPoint(x: 200, y: top - 100))
+        XCTAssertLessThan(height(), expanded, "and another click hides them")
+        XCTAssertEqual(composed, 0)
+    }
+
+    func testBlocksWhoseWebsitesFitTakeNoTabStop() throws {
+        let now = Date()
+        let news = Session(id: UUID(), scheduleID: nil, name: "News", sites: ["dr.dk", "bt.dk"], start: now, expiry: now.addingTimeInterval(1800))
+        let keyboard = try open(ActiveBlocks(sessions: [news]) {}.padding(24), SentCommands().model())
+        keyboard.press(.tab)
+        XCTAssertFalse(keyboard.inSwiftUIControl, "there is nothing more to show")
+    }
+
     func testTheSchedulesListOpensAScheduleWithReturn() throws {
         let schedules = [Schedule(name: "Social", sites: ["x.com"]), Schedule(name: "News", sites: ["dr.dk"])]
         let keyboard = try open(SchedulesView().padding(24), SentCommands().model(BlockState(schedules: schedules)))
@@ -205,6 +256,15 @@ final class KeyboardTests: XCTestCase {
         keyboard.press(.command("n"))
         keyboard.settle(0.5)
         XCTAssertNotNil(keyboard.window.attachedSheet)
+    }
+
+    private func click(_ window: NSWindow, at location: CGPoint) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
     }
 
     private func texts(_ view: NSView) -> [String] {

@@ -93,6 +93,14 @@ final class ScreenshotTests: XCTestCase {
         try shoot("blocking-one", size: main, Dashboard(), model(one))
         try shoot("blocking-three", size: main, Dashboard(), model(busy))
         try shoot("blocking-three-dark", size: main, dark: true, Dashboard(), model(busy))
+        let crowded = try state([social, work, weekend], [
+            session("Distractions", ["reddit.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "youtube.com",
+                                     "twitch.tv", "netflix.com", "news.ycombinator.com", "linkedin.com"],
+                    began: 600, ends: now.addingTimeInterval(50 * 60)),
+            session("Block Now", ["a-very-long-website-name-for-reading-at-length.example.org", "example.com"], began: 300, ends: now.addingTimeInterval(20 * 60))
+        ])
+        try shoot("blocking-many-websites", size: main, Dashboard(), model(crowded))
+        try shoot("blocking-many-websites-dark", size: main, dark: true, Dashboard(), model(crowded))
         try shoot("block-more", size: main, Dashboard(composing: true), model(busy))
         try shoot("schedules", size: main, Dashboard(section: .schedules), model(busy))
         try shoot("schedules-dark", size: main, dark: true, Dashboard(section: .schedules), model(busy))

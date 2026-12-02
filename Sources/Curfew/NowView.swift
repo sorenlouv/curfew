@@ -256,6 +256,12 @@ struct ActiveBlocks: View {
     @EnvironmentObject private var model: AppModel
     let sessions: [Session]
     let compose: () -> Void
+    /// The blocks whose rows show every website.
+    @State private var expanded: Set<UUID> = []
+    /// The blocks whose websites don't all fit on their line, and those expanded, in the order shown.
+    @State private var expandable: [UUID] = []
+    /// The row the arrow keys are on.
+    @State private var current: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -263,13 +269,17 @@ struct ActiveBlocks: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 VStack(spacing: 0) {
                     ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
-                        if index > 0 { Divider().overlay(Palette.line).padding(.leading, 54) }
-                        SessionRow(session: session, now: context.date)
+                        if index > 0 { Divider().overlay(Palette.line).padding(.leading, 70).padding(.trailing, 16) }
+                        SessionRow(session: session, now: context.date, expanded: expanded.contains(session.id),
+                                   current: current == session.id) { toggle(session.id) }
                     }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 4)
                 .frame(maxWidth: .infinity)
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .onPreferenceChange(ExpandableRows.self) { expandable = $0 }
+                // Tab to the list, choose a block with the arrow keys and press Space to show all its websites.
+                .choiceGroup(expandable, current: $current, activate: toggle, submit: compose)
             }
             Button("Block more websites", action: compose).buttonStyle(SecondaryAction(fullWidth: true))
                 .keyboardShortcut(.defaultAction)
@@ -281,12 +291,34 @@ struct ActiveBlocks: View {
             if !Task.isCancelled { await model.refresh() }
         }
     }
+
+    private func toggle(_ id: UUID) {
+        withAnimation(.snappy(duration: 0.25)) {
+            if expanded.remove(id) == nil { expanded.insert(id) }
+        }
+    }
+}
+
+/// The blocks whose rows can show more websites than they do, or fewer.
+private struct ExpandableRows: PreferenceKey {
+    static let defaultValue: [UUID] = []
+    static func reduce(value: inout [UUID], nextValue: () -> [UUID]) { value += nextValue() }
 }
 
 struct SessionRow: View {
     let session: Session
     let now: Date
+    /// Every website shows, over as many lines as it takes.
+    var expanded = false
+    /// Ringed while the arrow keys are on this row.
+    var current = false
+    var toggle: () -> Void = {}
+    /// How many websites don't fit on the row's one line.
+    @State private var hidden = 0
+    @State private var hovering = false
 
+    /// A click shows the websites that don't fit, and a second click hides them again.
+    private var expandable: Bool { expanded || hidden > 0 }
     private var remaining: TimeInterval { max(0, session.expiry.timeIntervalSince(now)) }
     private var fraction: Double {
         let length = session.expiry.timeIntervalSince(session.start)
@@ -305,32 +337,87 @@ struct SessionRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                Circle().stroke(Palette.line, lineWidth: 4)
-                Circle().trim(from: 0, to: fraction)
-                    .stroke(Palette.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 1), value: fraction)
-                Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(Palette.accent)
+        Button { if expandable { toggle() } } label: {
+            HStack(alignment: .top, spacing: 14) {
+                ZStack {
+                    Circle().stroke(Palette.line, lineWidth: 4)
+                    Circle().trim(from: 0, to: fraction)
+                        .stroke(Palette.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 1), value: fraction)
+                    Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(Palette.accent)
+                }
+                .frame(width: 40, height: 40).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(session.name == "Block Now" ? "Block" : session.name).rowTitle().lineLimit(1)
+                    SiteSummary(sites: mainSites(session.sites), expanded: expanded)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(remainingText).rowTitle().monospacedDigit()
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(.snappy(duration: 0.25), value: remainingText)
+                    Text(until).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .fixedSize()
             }
-            .frame(width: 40, height: 40).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(session.name == "Block Now" ? "Block" : session.name).rowTitle().lineLimit(1)
-                Text(mainSites(session.sites).joined(separator: ", "))
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(remainingText).rowTitle().monospacedDigit()
-                    .contentTransition(.numericText(countsDown: true))
-                    .animation(.snappy(duration: 0.25), value: remainingText)
-                Text(until).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .fixedSize()
+            .padding(16)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 14)
-        .help(session.sites.joined(separator: ", "))
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .allowsHitTesting(expandable)
+        .accessibilityRemoveTraits(expandable ? [] : .isButton)
+        // While the row is expanded the summary counts nothing, so the count from before is kept.
+        .onPreferenceChange(HiddenSites.self) { count in if !expanded { hidden = count } }
+        .preference(key: ExpandableRows.self, value: expandable ? [session.id] : [])
+        .focusRing(current, RoundedRectangle(cornerRadius: 10, style: .continuous), inside: true)
+        .background(hovering && expandable ? Palette.ink.opacity(0.04) : .clear)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
     }
+}
+
+/// The websites of a block on one line. Those that don't fit are counted at the end, as in
+/// "reddit.com, x.com and 8 more". Expanded, every website shows, over as many lines as it takes.
+struct SiteSummary: View {
+    let sites: [String]
+    var expanded = false
+
+    var body: some View {
+        Group {
+            if expanded || sites.count < 2 {
+                Text(sites.joined(separator: ", ")).lineLimit(expanded ? nil : 1)
+            } else {
+                // The longest line that fits: every website, then one fewer and a count of the rest.
+                ViewThatFits(in: .horizontal) {
+                    ForEach(0..<sites.count - 1, id: \.self) { hidden in
+                        line(hiding: hidden).fixedSize().preference(key: HiddenSites.self, value: hidden)
+                    }
+                    // When not even the first website fits beside the count, its name is shortened.
+                    HStack(spacing: 0) {
+                        Text(sites[0]).lineLimit(1).truncationMode(.middle)
+                        Text(" \(more(sites.count - 1))").fixedSize()
+                    }
+                    .preference(key: HiddenSites.self, value: sites.count - 1)
+                }
+            }
+        }
+        .font(.callout).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityLabel(sites.joined(separator: ", "))
+    }
+
+    private func line(hiding hidden: Int) -> Text {
+        let shown = Text(sites.dropLast(hidden).joined(separator: ", "))
+        return hidden == 0 ? shown : Text("\(shown) \(more(hidden))")
+    }
+
+    /// Coloured like a link, since a click on the row shows the rest.
+    private func more(_ count: Int) -> Text { Text("and \(count) more").foregroundStyle(Palette.accent) }
+}
+
+/// How many websites a summary leaves out.
+private struct HiddenSites: PreferenceKey {
+    static let defaultValue = 0
+    static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
 }

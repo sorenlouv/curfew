@@ -8,3 +8,5 @@ Curfew blocks distracting websites on a Mac, ad hoc or on a schedule. It is a mo
 - **Clean and native.** Each screen has one primary action, the copy is short and plain, and the main flows work from the keyboard.
 
 Every public release gets a new version: bump it with `scripts/bump-version.sh` and follow [docs/releasing.md](docs/releasing.md). The repository gate is `scripts/verify.sh`.
+
+Install every change that lands on `main`, so the Curfew on this Mac is always the latest. Once it has landed, build the package in a clean worktree at `main` with `bash scripts/package.sh` and open `dist/Curfew.pkg`. Only the user can enter the administrator password the installer asks for. The install is done when `plutil -extract CurfewRevision raw /Applications/Curfew.app/Contents/Info.plist` prints the commit of `main`.

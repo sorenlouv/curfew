@@ -139,14 +139,14 @@ struct EditorSheet<Content: View>: View {
     let canSave: Bool
     var deleteTitle: String?
     var error: String?
-    /// Off while a field in the form needs Return and Escape for itself.
-    var shortcuts = true
     let save: () -> Void
     var delete: () -> Void = {}
     /// Replaces closing the sheet, for a form that is one step inside a larger sheet.
     var cancel: (() -> Void)?
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
+    /// Return saves and Escape cancels, except while a field in the form claims them.
+    @State private var claimed: ClaimedKeys = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -160,14 +160,15 @@ struct EditorSheet<Content: View>: View {
                 }
                 Spacer()
                 Button("Cancel") { (cancel ?? { dismiss() })() }.buttonStyle(SecondaryAction())
-                    .keyboardShortcut(shortcuts ? .cancelAction : nil)
+                    .keyboardShortcut(claimed.contains(.escape) ? nil : .cancelAction)
                 Button(saveTitle, action: save).buttonStyle(PrimaryAction())
-                    .keyboardShortcut(shortcuts ? .defaultAction : nil).disabled(!canSave)
+                    .keyboardShortcut(claimed.contains(.returnKey) ? nil : .defaultAction).disabled(!canSave)
             }
             .padding(.top, 4)
         }
         .padding(24).frame(width: 440)
         .background(Palette.paper).foregroundStyle(Palette.ink).tint(Palette.accent)
+        .onPreferenceChange(ClaimedKeysPreference.self) { claimed = $0 }
     }
 }
 
@@ -195,13 +196,17 @@ extension Field where Accessory == EmptyView {
     }
 }
 
+/// The first field of an editor. It has the keyboard focus when the sheet opens.
 struct NameField: View {
     let prompt: String
     @Binding var text: String
+    @FocusState private var focused: Bool
     var body: some View {
         // A plain field draws its placeholder in the sheet's ink colour unless the prompt has its own.
         TextField(prompt, text: $text, prompt: Text(prompt).foregroundColor(Palette.ink.opacity(0.4))).textFieldStyle(.plain)
+            .focused($focused)
             .padding(.horizontal, 10).frame(height: 32).field()
+            .onAppear { DispatchQueue.main.async { focused = true } }
     }
 }
 
@@ -209,6 +214,8 @@ struct NameField: View {
 struct GroupsView: View {
     @EnvironmentObject private var groups: GroupStore
     @State private var editing: SiteGroup?
+    /// The row the arrow keys are on.
+    @State private var current: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -220,23 +227,30 @@ struct GroupsView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(groups.groups.enumerated()), id: \.element.id) { index, group in
                         if index > 0 { Divider().overlay(Palette.line).padding(.horizontal, 16) }
-                        GroupRow(group: group) { editing = group }
+                        GroupRow(group: group, current: current == group.id) { editing = group }
                     }
                 }
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                // Tab to the list, choose a group with the arrow keys and press Return or Space to change it.
+                .choiceGroup(groups.groups.map(\.id), current: $current, activate: edit, submit: { current.map(edit) })
             }
             Button { editing = SiteGroup(name: "", sites: []) } label: { Label("New group", systemImage: "plus") }
                 .buttonStyle(PrimaryAction(fullWidth: true))
+                .keyboardShortcut("n", modifiers: .command).help("New group (⌘N)")
         }
         .sheet(item: $editing) { group in
             GroupEditor(group: group, isNew: !groups.groups.contains { $0.id == group.id }) { editing = nil }
         }
     }
+
+    private func edit(_ id: UUID) { editing = groups.groups.first { $0.id == id } }
 }
 
 struct GroupRow: View {
     let group: SiteGroup
+    /// Ringed while the arrow keys are on this row.
+    var current = false
     let edit: () -> Void
     @State private var hovering = false
 
@@ -253,6 +267,7 @@ struct GroupRow: View {
             .padding(16).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focusRing(current, RoundedRectangle(cornerRadius: 10, style: .continuous), inside: true)
         .background(hovering ? Palette.ink.opacity(0.04) : .clear)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
@@ -290,8 +305,6 @@ struct GroupEditor: View {
     var body: some View {
         EditorSheet(title: isNew ? "New group" : "Edit group", saveTitle: isNew ? "Add group" : "Save changes",
                     canSave: prepared != nil, deleteTitle: isNew ? nil : "Delete group…",
-                    // Return and Escape belong to the website row while one is being typed.
-                    shortcuts: siteDraft == nil,
                     save: {
                         if let prepared { groups.save(prepared) }
                         dismiss()

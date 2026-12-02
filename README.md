@@ -26,6 +26,15 @@ Block websites automatically: you can set up a schedule, so specific websites wi
   <img src="docs/images/schedule-editor.png" alt="Editing a schedule: name, websites, days of the week and a from and to time" width="390">
 </p>
 
+### Keyboard
+
+Everything above works without a mouse:
+
+- **⌘1**, **⌘2** and **⌘3** switch between Now, Schedules and Groups. **⌘N** makes a new schedule or group.
+- **Tab** moves between fields. In a row of choices, such as the days of a schedule or the groups, the arrow keys move and **Space** chooses.
+- In a list of websites, press **Return** to change the selected one and **Delete** to remove it.
+- **Return** saves a schedule or group, and on the duration starts a block. **Escape** cancels.
+
 ## Install
 
 Curfew needs macOS 14 Sonoma or later.

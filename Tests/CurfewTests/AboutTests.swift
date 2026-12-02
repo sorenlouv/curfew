@@ -11,7 +11,7 @@ final class AboutTests: XCTestCase {
 
     @MainActor
     func testTheStandardPanelDisplaysTheCommit() throws {
-        let app = NSApplication.shared
+        let app = TestApplication.start()
         let before = Set(app.windows.map(ObjectIdentifier.init))
         app.orderFrontStandardAboutPanel(options: aboutPanelOptions(["CurfewRevision": "21e8e5c"]))
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))

@@ -33,7 +33,7 @@ final class StartBlockTypingTests: XCTestCase {
     /// Shows Block now and puts the keyboard focus in its website field. The window fits the form
     /// exactly, so the Block button is its last row. The model has no state, so no schedule row follows it.
     private func host(_ groups: GroupStore, sent: Sent) throws -> NSTextField {
-        _ = NSApplication.shared
+        TestApplication.start()
         let model = AppModel { command in
             await MainActor.run { sent.commands.append(command) }
             return Reply(state: BlockState())

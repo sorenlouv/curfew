@@ -26,6 +26,8 @@ struct DurationReadout: View {
 /// the scale, and clicking one jumps to it.
 struct DurationSlider: View {
     @Binding var minutes: Int
+    /// Return on the focused slider: the form's action, such as starting the block.
+    var submit: (() -> Void)?
     @FocusState private var focused: Bool
     private let knob: CGFloat = 22
     private let last = DurationScale.minutes.count - 1
@@ -88,6 +90,12 @@ struct DurationSlider: View {
         .onKeyPress(.rightArrow) { select(index + 1) }
         .onKeyPress(.downArrow) { select(index - 1) }
         .onKeyPress(.upArrow) { select(index + 1) }
+        .onKeyPress(.return) {
+            guard let submit else { return .ignored }
+            // Run after the key press, which arrives while SwiftUI updates the view.
+            DispatchQueue.main.async { submit() }
+            return .handled
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Duration")
         .accessibilityValue(durationText(minutes))

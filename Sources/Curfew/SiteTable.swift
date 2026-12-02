@@ -38,58 +38,31 @@ func splitSites(_ text: String) -> (names: [String], rejected: [String]) {
     return (names, rejected)
 }
 
-/// The websites as a table, like the lists in System Settings. Select rows and press Delete or −
-/// to remove them, click + to type a new one, and double-click a row to change it. Return or a
-/// comma adds what was typed and opens the next row. Escape stops typing.
+/// The websites as a table, like the lists in System Settings, with a field for new ones below it.
+/// Return or a comma in the field adds what was typed. Select rows and press Delete or − to remove
+/// them, and press Return or double-click a row to change it. Escape stops typing.
 struct SiteTable: View {
     @Binding var sites: [String]
-    /// The row being typed. The sheet keeps it, so saving includes a website that was typed but not added.
+    /// What is being typed: new websites in the field, or a change to one website. The sheet keeps
+    /// it, so saving includes a website that was typed but not added.
     @Binding var draft: SiteDraft?
     @State private var selection = Set<String>()
     @State private var problem: String?
-    /// Set while the new row takes focus again after a website was added from it.
-    @State private var refocusing = false
-    /// Raised to put the keyboard focus back into the row being typed.
-    @State private var focusRequest = 0
-    /// The id of the new row. No website name can contain a space.
-    private static let newRow = "new row"
+    @FocusState private var listFocused: Bool
+    /// Raised to put the keyboard focus in the field for new websites.
+    @State private var fieldRequest = 0
     static let rowHeight: CGFloat = 26
     static let visibleRows = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(spacing: 0) {
-                ScrollViewReader { scroller in
-                    List(selection: $selection) {
-                        ForEach(sites, id: \.self) { site in
-                            Group {
-                                if draft?.original == site { editor } else { Text(site).lineLimit(1).truncationMode(.middle) }
-                            }
-                            .tag(site)
-                        }
-                        if let draft, draft.original == nil { editor.id(Self.newRow) }
-                    }
-                    .listStyle(.plain)
-                    .alternatingRowBackgrounds()
-                    .scrollContentBackground(.hidden)
-                    .environment(\.defaultMinListRowHeight, Self.rowHeight)
-                    .frame(height: CGFloat(Self.visibleRows) * Self.rowHeight)
-                    .contextMenu(forSelectionType: String.self) { items in
-                        Button("Edit") { if let site = items.first { edit(site) } }.disabled(items.count != 1)
-                        Button(items.count > 1 ? "Remove \(items.count) websites" : "Remove", role: .destructive) { remove(items) }
-                    } primaryAction: { items in
-                        if items.count == 1, let site = items.first { edit(site) }
-                    }
-                    .onDeleteCommand { remove(selection) }
-                    .onChange(of: sites.count) { old, new in
-                        if new > old, draft?.original == nil { scroller.scrollTo(Self.newRow, anchor: .bottom) }
-                    }
-                    .overlay {
-                        if sites.isEmpty, draft == nil {
-                            Text("No websites yet. Click + to add one.").font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("Websites")
+                if sites.isEmpty {
+                    // In place of an empty list, which would be a Tab stop with nothing in it.
+                    Text("No websites yet.").font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).frame(height: CGFloat(Self.visibleRows) * Self.rowHeight)
+                } else {
+                    list
                 }
                 Divider().overlay(Palette.line)
                 bar
@@ -98,105 +71,175 @@ struct SiteTable: View {
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             Group {
                 if let problem { Text(problem).foregroundStyle(.red) }
-                else { Text("Double-click a website to change it. Pasted links work too.").foregroundStyle(.secondary) }
+                else { Text("Press Return or double-click a website to change it. Pasted links work too.").foregroundStyle(.secondary) }
             }
             .font(.caption)
         }
+        .claimsKeys(claimed)
     }
 
+    private var list: some View {
+        ScrollViewReader { scroller in
+            List(selection: $selection) {
+                ForEach(sites, id: \.self) { site in
+                    Group {
+                        if draft?.original == site { rowEditor } else { Text(site).lineLimit(1).truncationMode(.middle) }
+                    }
+                    .tag(site)
+                }
+            }
+            .listStyle(.plain)
+            .alternatingRowBackgrounds()
+            .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, Self.rowHeight)
+            .frame(height: CGFloat(Self.visibleRows) * Self.rowHeight)
+            .focused($listFocused)
+            .contextMenu(forSelectionType: String.self) { items in
+                Button("Edit") { if let site = items.first { edit(site) } }.disabled(items.count != 1)
+                Button(items.count > 1 ? "Remove \(items.count) websites" : "Remove", role: .destructive) { remove(items) }
+            } primaryAction: { items in
+                if items.count == 1, let site = items.first { edit(site) }
+            }
+            .onKeyPress(.return) {
+                guard selection.count == 1, let site = selection.first else { return .ignored }
+                edit(site)
+                return .handled
+            }
+            .onDeleteCommand { remove(selection) }
+            .onChange(of: sites) { old, new in
+                if let added = new.last(where: { !old.contains($0) }) { scroller.scrollTo(added) }
+            }
+            .accessibilityLabel("Websites")
+        }
+    }
+
+    /// Return and Escape belong to the table while something is typed, and Return also while the
+    /// list has the focus and one website is selected, so it can be changed.
+    private var claimed: ClaimedKeys {
+        if let draft, draft.original != nil || !draft.text.isEmpty { return [.returnKey, .escape] }
+        return listFocused && selection.count == 1 ? [.returnKey] : []
+    }
+
+    /// The field for new websites, between the buttons that add and remove them.
     private var bar: some View {
         HStack(spacing: 0) {
             Button(action: add) { Image(systemName: "plus").frame(width: 26, height: 24) }
                 .help("Add a website").accessibilityLabel("Add a website")
+            RowField(text: Binding(get: { draft?.original == nil ? draft?.text ?? "" : "" },
+                                   set: { text in
+                                       guard draft?.original == nil else { return }
+                                       draft = text.isEmpty ? nil : SiteDraft(text: text)
+                                   }),
+                     placeholder: "Add a website, such as reddit.com", focusRequest: fieldRequest, inline: true,
+                     submit: { addTyped() },
+                     cancel: {
+                         if draft?.original == nil { draft = nil }
+                         problem = nil
+                     },
+                     // Leaving the field with Tab or a click adds what was typed.
+                     left: { DispatchQueue.main.async { if draft?.original == nil { addTyped() } } })
+                .padding(.leading, 2)
+                .onChange(of: draft?.original == nil ? draft?.text ?? "" : "") { _, text in
+                    // A comma ends a website.
+                    if text.contains(",") { addTyped() }
+                }
             Divider().frame(height: 14)
             Button { remove(selection) } label: { Image(systemName: "minus").frame(width: 26, height: 24) }
                 .disabled(selection.isEmpty)
                 .help("Remove the selected websites").accessibilityLabel("Remove the selected websites")
-            Spacer()
         }
         .buttonStyle(.borderless)
         .font(.system(size: 12, weight: .semibold))
-        .frame(height: 26)
+        .frame(height: Self.rowHeight)
         .background(Palette.surface)
     }
 
-    private var editor: some View {
+    /// The field in place of a website that is being changed.
+    private var rowEditor: some View {
         RowField(text: Binding(get: { draft?.text ?? "" }, set: { draft?.text = $0 }),
-                 placeholder: "Website, such as reddit.com", focusRequest: focusRequest,
-                 submit: { commit() },
+                 placeholder: "Website, such as reddit.com", focusRequest: 0, inline: false,
+                 submit: { commitChange(keepFocus: true) },
                  cancel: {
                      draft = nil
                      problem = nil
+                     focusAfterChange()
                  },
                  left: {
-                     // A new row can be redrawn as the row above it is added, so wait a moment before
-                     // treating lost focus as the end of typing.
-                     DispatchQueue.main.async { if !refocusing, draft != nil { commit(clicked: true) } }
+                     // Lost focus ends the change, unless it already ended with Return or Escape.
+                     DispatchQueue.main.async { if draft?.original != nil { commitChange(keepFocus: false) } }
                  })
-            .onChange(of: draft?.text ?? "") { _, text in
-                // A comma ends a new website. A change to one website ends with Return.
-                if draft?.original == nil, text.contains(",") { commit() }
-            }
     }
 
+    /// Adds what was typed in the field, or puts the keyboard focus there when it is empty.
     private func add() {
-        if let draft, draft.original == nil { focusRequest += 1; return }
-        if draft != nil { commit(clicked: true) }
-        guard draft == nil else { return }
-        selection = []
-        draft = SiteDraft()
+        if let draft, draft.original == nil { addTyped() } else { fieldRequest += 1 }
+    }
+
+    /// Adds the websites typed in the field. Text that isn't a website stays there with an explanation.
+    private func addTyped() {
+        guard let current = draft, current.original == nil else { return }
+        let typed = splitSites(current.text)
+        sites = SiteDraft(text: typed.names.joined(separator: " ")).applied(to: sites) ?? sites
+        if let rejected = typed.rejected.first {
+            draft?.text = typed.rejected.joined(separator: " ")
+            problem = "“\(rejected.prefix(60))” isn’t a website. Enter a name such as reddit.com."
+        } else {
+            draft = nil
+            problem = nil
+        }
     }
 
     private func edit(_ site: String) {
-        if draft != nil { commit(clicked: true) }
+        // Websites waiting in the field are added first. Text that isn't a website keeps the field.
+        if draft?.original == nil { addTyped() }
+        if draft?.original != nil { commitChange(keepFocus: false) }
         guard draft == nil else { return }
         selection = [site]
         draft = SiteDraft(original: site, text: site)
     }
 
-    /// Applies the draft. A new row stays open for the next website, unless it was empty or the
-    /// person moved elsewhere. Text that isn't a website stays in its row with an explanation.
-    private func commit(clicked: Bool = false) {
-        guard let current = draft else { return }
+    /// Applies a change to one website. Text that isn't a website stays in its row with an explanation.
+    /// After Return the list keeps the keyboard focus, with the changed website selected.
+    private func commitChange(keepFocus: Bool) {
+        guard let current = draft, let original = current.original else { return }
         guard let result = current.applied(to: sites) else {
-            let rejected = splitSites(current.text).rejected
-            // Keep what was typed in its row, without the websites that are fine.
-            if current.original == nil {
-                sites = SiteDraft(text: splitSites(current.text).names.joined(separator: " ")).applied(to: sites) ?? sites
-                draft?.text = rejected.joined(separator: " ")
-            }
-            problem = "“\(rejected[0].prefix(60))” isn’t a website. Enter a name such as reddit.com."
+            problem = "“\(splitSites(current.text).rejected[0].prefix(60))” isn’t a website. Enter a name such as reddit.com."
             return
         }
-        problem = nil
+        let index = sites.firstIndex(of: original) ?? 0
         let added = result.filter { !sites.contains($0) }
+        problem = nil
         sites = result
-        if current.original == nil, !clicked, !current.text.trimmingCharacters(in: .whitespaces).isEmpty {
-            draft = SiteDraft()
-            refocusing = true
-            DispatchQueue.main.async {
-                focusRequest += 1
-                DispatchQueue.main.async { refocusing = false }
-            }
-        } else {
-            draft = nil
-            if !added.isEmpty { selection = Set(added) }
-        }
+        draft = nil
+        if !added.isEmpty { selection = Set(added) }
+        else if !result.contains(original) { selection = result.isEmpty ? [] : [result[min(index, result.count - 1)]] }
+        if keepFocus { focusAfterChange() }
     }
 
+    /// The list keeps the keyboard focus after a change, or the field does once the list is empty.
+    private func focusAfterChange() {
+        if sites.isEmpty { fieldRequest += 1 } else { listFocused = true }
+    }
+
+    /// The website that takes the place of the first one removed is selected, so Delete can be pressed again.
     private func remove(_ items: Set<String>) {
+        guard let first = sites.firstIndex(where: items.contains) else { return }
         sites.removeAll(where: items.contains)
-        selection.subtract(items)
         if let original = draft?.original, items.contains(original) { draft = nil }
+        selection = sites.isEmpty ? [] : [sites[min(first, sites.count - 1)]]
+        if sites.isEmpty, listFocused { fieldRequest += 1 }
     }
 }
 
-/// The text field of a row being typed. It is AppKit's own field so that Return and Escape reach
-/// the table as commands. SwiftUI's TextField never passes Escape on while it is being edited.
+/// A text field for websites. It is AppKit's own field so that Return and Escape reach the table as
+/// commands. SwiftUI's TextField never passes Escape on while it is being edited.
 private struct RowField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     let focusRequest: Int
+    /// The field below the table: borderless, and it waits to be clicked or tabbed to. A row being
+    /// changed has a field of its own, which takes the focus as soon as it appears.
+    let inline: Bool
     let submit: () -> Void
     let cancel: () -> Void
     /// Focus moved elsewhere, with a click or Tab.
@@ -205,13 +248,20 @@ private struct RowField: NSViewRepresentable {
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField(string: text)
         field.placeholderString = placeholder
-        field.bezelStyle = .roundedBezel
+        if inline {
+            field.isBordered = false
+            field.drawsBackground = false
+            field.focusRingType = .none
+            field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        } else {
+            field.bezelStyle = .roundedBezel
+        }
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
         field.delegate = context.coordinator
-        field.setAccessibilityLabel("Website")
-        DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
+        field.setAccessibilityLabel(inline ? "New website" : "Website")
+        if !inline { DispatchQueue.main.async { field.window?.makeFirstResponder(field) } }
         return field
     }
 

@@ -4,6 +4,8 @@ import SwiftUI
 struct SchedulesView: View {
     @EnvironmentObject private var model: AppModel
     @State private var editing: Schedule?
+    /// The row the arrow keys are on.
+    @State private var current: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -19,21 +21,26 @@ struct SchedulesView: View {
                                 if index > 0 { Divider().overlay(Palette.line).padding(.horizontal, 16) }
                                 ScheduleRow(schedule: schedule, now: context.date,
                                             activeUntil: state.sessions.filter { $0.scheduleID == schedule.id }.map(\.expiry).max(),
-                                            edit: { editing = schedule })
+                                            current: current == schedule.id, edit: { editing = schedule })
                             }
                         }
                         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        // Tab to the list, choose a schedule with the arrow keys and press Return or Space to change it.
+                        .choiceGroup(state.schedules.map(\.id), current: $current, activate: edit, submit: { current.map(edit) })
                     }
                 }
             }
             Button { editing = Schedule() } label: { Label("New schedule", systemImage: "plus") }
                 .buttonStyle(PrimaryAction(fullWidth: true)).disabled(model.state == nil)
+                .keyboardShortcut("n", modifiers: .command).help("New schedule (⌘N)")
         }
         .sheet(item: $editing) { schedule in
             ScheduleEditor(schedule: schedule, creating: model.state?.schedules.contains { $0.id == schedule.id } != true)
         }
     }
+
+    private func edit(_ id: UUID) { editing = model.state?.schedules.first { $0.id == id } }
 }
 
 struct ScheduleRow: View {
@@ -41,6 +48,8 @@ struct ScheduleRow: View {
     let schedule: Schedule
     let now: Date
     let activeUntil: Date?
+    /// Ringed while the arrow keys are on this row.
+    var current = false
     let edit: () -> Void
     @State private var hovering = false
 
@@ -66,6 +75,7 @@ struct ScheduleRow: View {
             .toggleStyle(.switch).labelsHidden().controlSize(.small).disabled(model.working)
         }
         .padding(16)
+        .focusRing(current, RoundedRectangle(cornerRadius: 10, style: .continuous), inside: true)
         .background(hovering ? Palette.ink.opacity(0.04) : .clear)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)

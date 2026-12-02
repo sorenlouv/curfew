@@ -36,6 +36,8 @@ struct StartBlock: View {
     /// Why the field's text was refused, shown while the field still holds that text.
     @State private var problem: (text: String, message: String)?
     @FocusState private var fieldFocused: Bool
+    /// The group or typed website the arrow keys are on.
+    @State private var currentChoice: Choice?
     let activeCount: Int
     let showActive: () -> Void
     let openSchedules: () -> Void
@@ -55,7 +57,7 @@ struct StartBlock: View {
             if activeCount > 0 {
                 Button(action: showActive) {
                     Label("Active blocks (\(activeCount))", systemImage: "chevron.left")
-                }.buttonStyle(LinkAction())
+                }.buttonStyle(LinkAction()).keyboardShortcut(.cancelAction)
             }
             Text(activeCount > 0 ? "Block more websites" : "Block websites").pageTitle()
             VStack(alignment: .leading, spacing: 20) {
@@ -63,49 +65,79 @@ struct StartBlock: View {
                 Divider().overlay(Palette.line)
                 duration
             }.card()
-            Button {
-                // A website still in the field is added first, so it is part of the block and of its name.
-                guard addTyped() else { return }
-                // One block covers every chosen group and website, named after them.
-                let command = Command.start(id: UUID(), name: String(groups.blockName.prefix(80)),
-                                            sites: groups.chosenSites, minutes: minutes)
-                Task { if await model.send(command) { showActive() } }
-            } label: {
+            Button(action: block) {
                 Text(action).lineLimit(1).minimumScaleFactor(0.85)
                     .contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: action)
             }
             .buttonStyle(PrimaryAction(fullWidth: true))
-            .disabled(sites.isEmpty || model.working)
+            .disabled(!canBlock)
             if activeCount == 0, let schedules = model.state?.schedules {
                 NextSchedule(schedules: schedules, open: openSchedules)
             }
         }
     }
 
+    private var canBlock: Bool { !sites.isEmpty && !model.working }
+
+    private func block() {
+        guard canBlock else { return }
+        // A website still in the field is added first, so it is part of the block and of its name.
+        guard addTyped() else { return }
+        // One block covers every chosen group and website, named after them.
+        let command = Command.start(id: UUID(), name: String(groups.blockName.prefix(80)),
+                                    sites: groups.chosenSites, minutes: minutes)
+        Task { if await model.send(command) { showActive() } }
+    }
+
+    /// A chip the keyboard can reach: a group, or a typed website.
+    enum Choice: Hashable {
+        case group(UUID)
+        case site(String)
+    }
+
+    /// The groups, then the typed websites. A chosen group's websites can't be changed here, so the
+    /// keyboard passes them by.
+    private var choices: [Choice] { groups.groups.map { .group($0.id) } + groups.websites.map { .site($0) } }
+
     /// Groups are chosen here and changed in the Groups tab. Below them is every website the block
     /// covers: the chosen groups' websites, read-only, then the typed ones, which can be removed.
+    /// The chips take one Tab stop: the arrow keys move between them, Space chooses a group,
+    /// Delete removes a typed website and Return starts the block.
     private var websites: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Websites").sectionLabel()
-            if !groups.groups.isEmpty {
-                Flow(spacing: 8) {
-                    ForEach(groups.groups) { group in
-                        Button(group.name) { groups.toggle(group) }
-                            .buttonStyle(Chip(selected: groups.selection.contains(group.id)))
-                            .accessibilityAddTraits(groups.selection.contains(group.id) ? .isSelected : [])
+            if !groups.groups.isEmpty || !groups.shownSites.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !groups.groups.isEmpty {
+                        Flow(spacing: 8) {
+                            ForEach(groups.groups) { group in
+                                Button(group.name) { groups.toggle(group) }
+                                    .buttonStyle(Chip(selected: groups.selection.contains(group.id)))
+                                    .focusRing(currentChoice == .group(group.id), Capsule(style: .circular))
+                                    .accessibilityAddTraits(groups.selection.contains(group.id) ? .isSelected : [])
+                            }
+                        }
+                    }
+                    if !groups.shownSites.isEmpty {
+                        Flow(spacing: 8) {
+                            ForEach(groups.shownSites) { site in
+                                SiteChip(site: site.name, remove: site.typed ? { groups.remove(website: site.name) } : nil)
+                                    .focusRing(currentChoice == .site(site.name), Capsule(style: .circular))
+                            }
+                        }
                     }
                 }
-            }
-            if !groups.shownSites.isEmpty {
-                Flow(spacing: 8) {
-                    ForEach(groups.shownSites) { site in
-                        SiteChip(site: site.name, remove: site.typed ? { groups.remove(website: site.name) } : nil)
-                    }
-                }
+                .choiceGroup(choices, current: $currentChoice, activate: { choice in
+                    if case .group(let id) = choice, let group = groups.groups.first(where: { $0.id == id }) { groups.toggle(group) }
+                }, remove: { choice in
+                    if case .site(let name) = choice { groups.remove(website: name) }
+                }, submit: block)
             }
             VStack(alignment: .leading, spacing: 6) {
                 TextField("Add website", text: $typing, prompt: Text("Add website").foregroundColor(Palette.ink.opacity(0.4)))
                     .textFieldStyle(.plain).focused($fieldFocused)
+                    // The page opens ready to type a website, rather than on the chips above the field.
+                    .onAppear { DispatchQueue.main.async { fieldFocused = true } }
                     .padding(.horizontal, 10).frame(height: 32).field()
                     .onSubmit { if addTyped() { fieldFocused = true } }
                     // A comma ends a website, as in the schedule editor.
@@ -147,7 +179,8 @@ struct StartBlock: View {
                 }
             }
             DurationReadout(minutes: minutes)
-            DurationSlider(minutes: $minutes)
+            // Return on the slider starts the block, so the whole form can be filled in from the keyboard.
+            DurationSlider(minutes: $minutes, submit: block)
         }
     }
 }
@@ -241,6 +274,7 @@ struct ActiveBlocks: View {
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             Button("Block more websites", action: compose).buttonStyle(SecondaryAction(fullWidth: true))
+                .keyboardShortcut(.defaultAction)
         }
         // The helper is polled every few seconds. Ask again the moment the next block is due to end.
         .task(id: sessions.first?.expiry) {

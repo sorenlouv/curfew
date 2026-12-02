@@ -13,6 +13,8 @@ struct ScheduleEditor: View {
     @State private var timeEdited = false
     @State private var confirmDelete = false
     @State private var requestError: String?
+    /// The day the arrow keys are on.
+    @State private var currentDay: Int?
     private let creating: Bool
     private let saved: Schedule
 
@@ -47,8 +49,6 @@ struct ScheduleEditor: View {
                     saveTitle: creating ? "Create schedule" : "Save changes",
                     canSave: prepared != nil && !model.working,
                     deleteTitle: creating ? nil : "Delete schedule…", error: requestError,
-                    // Return and Escape belong to the website row while one is being typed.
-                    shortcuts: siteDraft == nil,
                     save: { if let prepared { submit(.save(prepared)) } },
                     delete: { confirmDelete = true }) {
             Field("Name") { NameField(prompt: "For example Evenings", text: $draft.name) }
@@ -60,14 +60,15 @@ struct ScheduleEditor: View {
                 HStack(spacing: 6) {
                     ForEach(orderedDays, id: \.self) { day in
                         let on = draft.weekdays.contains(day)
-                        Button(dayName(day)) {
-                            if on { draft.weekdays.remove(day) } else { draft.weekdays.insert(day) }
-                        }
-                        .buttonStyle(DayChip(selected: on))
-                        .accessibilityAddTraits(on ? .isSelected : [])
+                        Button(dayName(day)) { toggle(day) }
+                            .buttonStyle(DayChip(selected: on))
+                            .focusRing(currentDay == day, RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
                 .animation(.snappy(duration: 0.15), value: draft.weekdays)
+                // One Tab stop for the week: the arrow keys choose a day and Space turns it on or off.
+                .choiceGroup(orderedDays, current: $currentDay, activate: toggle)
             }
             Field(label: "Time") {
                 Text(lengthText).font(.callout).monospacedDigit().foregroundStyle(.secondary)
@@ -98,6 +99,10 @@ struct ScheduleEditor: View {
     private var lengthText: String {
         if !timeEdited, case .duration(let minutes) = saved.end { return durationText(minutes) }
         return durationText(windowLength(draft.start, endMinute))
+    }
+
+    private func toggle(_ day: Int) {
+        if draft.weekdays.contains(day) { draft.weekdays.remove(day) } else { draft.weekdays.insert(day) }
     }
 
     private func submit(_ command: Command) {

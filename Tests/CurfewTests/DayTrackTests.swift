@@ -72,7 +72,7 @@ final class DayTrackInputTests: XCTestCase {
     /// A borderless window never becomes key, so it takes clicks as they come. A window that can
     /// become key would treat the first click of an inactive app as activating it.
     private func host(_ box: Box) {
-        _ = NSApplication.shared
+        TestApplication.start()
         window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: Harness.width, height: height),
                           styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentViewController = NSHostingController(rootView: Harness(box: box))

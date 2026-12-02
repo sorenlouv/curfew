@@ -34,7 +34,7 @@ final class SiteTableTypingTests: XCTestCase {
     private final class Box: ObservableObject {
         @Published var sites: [String]
         @Published var draft: SiteDraft?
-        init(sites: [String], draft: SiteDraft?) {
+        init(sites: [String], draft: SiteDraft? = nil) {
             self.sites = sites
             self.draft = draft
         }
@@ -43,144 +43,103 @@ final class SiteTableTypingTests: XCTestCase {
     private struct Harness: View {
         @ObservedObject var box: Box
         var body: some View {
-            SiteTable(sites: $box.sites, draft: $box.draft).padding(20).frame(width: 400)
+            SiteTable(sites: $box.sites, draft: $box.draft).padding(20)
         }
     }
 
-    /// The table in an editor sheet, whose Return and Escape shortcuts are off while a row is typed.
+    /// The table in an editor sheet, whose Return and Escape shortcuts give way while a website is typed.
     private struct SheetHarness: View {
         @ObservedObject var box: Box
         let save: () -> Void
+        let cancel: () -> Void
         var body: some View {
-            EditorSheet(title: "Edit schedule", saveTitle: "Save changes", canSave: true,
-                        shortcuts: box.draft == nil, save: save) {
+            EditorSheet(title: "Edit schedule", saveTitle: "Save changes", canSave: true, save: save, cancel: cancel) {
                 SiteTable(sites: $box.sites, draft: $box.draft)
             }
         }
     }
 
-    private final class KeyWindow: NSWindow {
-        override var canBecomeKey: Bool { true }
-    }
+    private var keyboard: KeyboardWindow!
 
-    private var window: NSWindow!
-
-    override func tearDown() {
-        window?.orderOut(nil)
-        window = nil
-    }
-
-    private func host(_ box: Box, save: (() -> Void)? = nil) {
-        _ = NSApplication.shared
-        window = KeyWindow(contentRect: CGRect(x: -4000, y: -4000, width: 440, height: 420),
-                           styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentViewController = save.map { NSHostingController(rootView: AnyView(SheetHarness(box: box, save: $0))) }
-            ?? NSHostingController(rootView: AnyView(Harness(box: box)))
-        window.orderFrontRegardless()
-        window.makeKey()
-        settle()
-    }
-
-    private func settle(_ seconds: TimeInterval = 0.25) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
-    }
-
-    private var editor: NSTextView? { window.firstResponder as? NSTextView }
-
-    private func type(_ text: String) {
-        for character in text {
-            key(String(character), code: 0)
+    override func tearDown() async throws {
+        await MainActor.run {
+            keyboard?.close()
+            keyboard = nil
         }
     }
 
-    /// Delivered the way the application delivers a key press: shortcuts get the key down first,
-    /// and only an unclaimed key reaches the focused field.
-    private func key(_ characters: String, code: UInt16) {
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
-            let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                         windowNumber: window.windowNumber, context: nil, characters: characters,
-                                         charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
-            if type == .keyDown, window.performKeyEquivalent(with: event) { continue }
-            window.sendEvent(event)
+    /// Shows the view and puts the keyboard focus in the field for new websites.
+    private func host(_ view: some View) throws {
+        keyboard = KeyboardWindow(view, model: AppModel { _ in Reply(state: nil) })
+        if keyboard.fieldName == nil, let field = newField(in: keyboard.window.contentView) {
+            keyboard.window.makeFirstResponder(field)
+            keyboard.settle()
         }
-        settle(0.05)
+        guard keyboard.field != nil else { throw XCTSkip("The table's field did not take keyboard focus in an off-screen window.") }
     }
 
-    private func pressReturn() {
-        key("\r", code: 36)
-        settle()
+    private func newField(in view: NSView?) -> NSTextField? {
+        guard let view else { return nil }
+        if let field = view as? NSTextField, field.placeholderString == "Add a website, such as reddit.com" { return field }
+        for child in view.subviews { if let found = newField(in: child) { return found } }
+        return nil
     }
 
-    private func pressEscape() {
-        key("\u{1b}", code: 53)
-        settle()
-    }
-
-    func testReturnAndCommaAddWebsitesAndKeepTheRowOpen() throws {
-        let box = Box(sites: ["reddit.com"], draft: SiteDraft())
-        host(box)
-        guard editor != nil else { throw XCTSkip("The new row did not take keyboard focus in an off-screen window.") }
-        type("twitch.tv")
+    func testReturnAndCommaAddWebsitesAndTheFieldStaysReady() throws {
+        let box = Box(sites: ["reddit.com"])
+        try host(Harness(box: box))
+        keyboard.type("twitch.tv")
         XCTAssertEqual(box.draft?.text, "twitch.tv")
-        pressReturn()
+        keyboard.press(.returnKey)
         XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv"])
-        XCTAssertEqual(box.draft, SiteDraft(), "the new row stays open for the next website")
-        XCTAssertNotNil(editor, "the new row keeps keyboard focus")
-        type("x.com,")
-        XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv", "x.com"])
-        XCTAssertEqual(box.draft, SiteDraft())
-        type("nope")
-        pressReturn()
-        XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv", "x.com"])
-        XCTAssertEqual(box.draft?.text, "nope", "text that isn't a website stays in its row")
-        pressEscape()
-        XCTAssertNil(box.draft, "Escape stops typing")
-    }
-
-    func testReturnOnAnEmptyNewRowClosesIt() throws {
-        let box = Box(sites: ["reddit.com"], draft: SiteDraft())
-        host(box)
-        guard editor != nil else { throw XCTSkip("The new row did not take keyboard focus in an off-screen window.") }
-        pressReturn()
         XCTAssertNil(box.draft)
-        XCTAssertEqual(box.sites, ["reddit.com"])
+        XCTAssertEqual(keyboard.fieldName, "Add a website, such as reddit.com", "the field keeps keyboard focus")
+        keyboard.type("x.com,")
+        XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv", "x.com"])
+        XCTAssertNil(box.draft)
+        keyboard.type("nope")
+        keyboard.press(.returnKey)
+        XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv", "x.com"])
+        XCTAssertEqual(box.draft?.text, "nope", "text that isn't a website stays in the field")
+        keyboard.press(.escape)
+        XCTAssertNil(box.draft, "Escape clears the field")
     }
 
-    func testLeavingTheRowAddsWhatWasTyped() throws {
-        let box = Box(sites: ["reddit.com"], draft: SiteDraft())
-        host(box)
-        guard editor != nil else { throw XCTSkip("The new row did not take keyboard focus in an off-screen window.") }
-        type("twitch.tv")
-        window.makeFirstResponder(nil)
-        settle()
+    func testLeavingTheFieldAddsWhatWasTyped() throws {
+        let box = Box(sites: ["reddit.com"])
+        try host(Harness(box: box))
+        keyboard.type("twitch.tv")
+        keyboard.window.makeFirstResponder(nil)
+        keyboard.settle()
         XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv"])
         XCTAssertNil(box.draft)
     }
 
-    func testReturnInARowAddsTheWebsiteInsteadOfSaving() throws {
-        let box = Box(sites: ["reddit.com"], draft: SiteDraft())
-        var saves = 0
-        host(box) { saves += 1 }
-        guard editor != nil else { throw XCTSkip("The new row did not take keyboard focus in an off-screen window.") }
-        type("twitch.tv")
-        pressReturn()
+    func testReturnInTheFieldAddsTheWebsiteInsteadOfSaving() throws {
+        let box = Box(sites: ["reddit.com"])
+        var saves = 0, cancels = 0
+        try host(SheetHarness(box: box, save: { saves += 1 }, cancel: { cancels += 1 }))
+        keyboard.type("twitch.tv")
+        keyboard.press(.returnKey)
         XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv"])
         XCTAssertEqual(saves, 0, "Return adds the website and leaves the sheet open")
-        pressEscape()
+        keyboard.type("nope")
+        keyboard.press(.escape)
         XCTAssertNil(box.draft)
-        XCTAssertEqual(saves, 0, "Escape stops typing and leaves the sheet open")
-        pressReturn()
-        XCTAssertEqual(saves, 1, "once nothing is being typed, Return saves again")
+        XCTAssertEqual(cancels, 0, "Escape clears the field and leaves the sheet open")
+        keyboard.press(.returnKey)
+        XCTAssertEqual(saves, 1, "Return in the empty field saves")
     }
 
     func testChangingAWebsiteReplacesIt() throws {
         let box = Box(sites: ["reddit.com", "x.com"], draft: SiteDraft(original: "x.com", text: "x.com"))
-        host(box)
-        guard let editor else { throw XCTSkip("The row did not take keyboard focus in an off-screen window.") }
-        editor.selectAll(nil)
-        type("threads.net")
-        pressReturn()
+        try host(Harness(box: box))
+        XCTAssertEqual(keyboard.fieldName, "Website, such as reddit.com", "the changed row takes the focus")
+        keyboard.field?.currentEditor()?.selectAll(nil)
+        keyboard.type("threads.net")
+        keyboard.press(.returnKey)
         XCTAssertEqual(box.sites, ["reddit.com", "threads.net"])
         XCTAssertNil(box.draft)
+        XCTAssertTrue(keyboard.inList, "the list has the focus after the change")
     }
 }

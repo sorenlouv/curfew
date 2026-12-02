@@ -12,7 +12,7 @@ final class ScreenshotTests: XCTestCase {
         guard let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else {
             throw XCTSkip("Set SCREENSHOT_DIR to render the screens.")
         }
-        _ = NSApplication.shared
+        TestApplication.start()
         let preferences = UserDefaults.standard
         let saved = preferences.object(forKey: "duration")
         defer { preferences.set(saved, forKey: "duration") }
@@ -124,7 +124,7 @@ final class ScreenshotTests: XCTestCase {
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../docs/images").standardizedFileURL.path
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        _ = NSApplication.shared
+        TestApplication.start()
         let preferences = UserDefaults.standard
         let saved = preferences.object(forKey: "duration")
         defer { preferences.set(saved, forKey: "duration") }
@@ -234,6 +234,9 @@ final class ScreenshotTests: XCTestCase {
         window.setContentSize(size ?? controller.view.fittingSize)
         window.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        // The pictures show layout, without the selection of a field that has the focus as a sheet opens.
+        window.makeFirstResponder(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         let target = try XCTUnwrap(titleBar ? window.contentView?.superview : window.contentView)
         target.layoutSubtreeIfNeeded()
         let bitmap = try XCTUnwrap(target.bitmapImageRepForCachingDisplay(in: target.bounds))

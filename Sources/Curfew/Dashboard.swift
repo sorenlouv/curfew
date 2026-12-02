@@ -63,14 +63,14 @@ struct Dashboard: View {
     }
 }
 
-/// The top-level pages. The selection slides between them.
+/// The top-level pages. The selection slides between them. ⌘1, ⌘2 and ⌘3 switch pages from the keyboard.
 struct SectionSwitcher: View {
     @Binding var selection: AppSection
     @Namespace private var namespace
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(AppSection.allCases, id: \.self) { section in
+            ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { index, section in
                 Button { selection = section } label: {
                     Text(section.rawValue)
                         .font(.system(size: 13, weight: .medium))
@@ -86,6 +86,8 @@ struct SectionSwitcher: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                .help("\(section.rawValue) (⌘\(index + 1))")
                 .accessibilityAddTraits(section == selection ? .isSelected : [])
             }
         }
@@ -119,7 +121,8 @@ struct HelperUnavailable: View {
             Text("Curfew can't reach its helper").pageTitle().multilineTextAlignment(.center)
             Text("Blocking runs in a background helper. Install Curfew with its installer package, then try again.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Try again") { Task { await model.refresh() } }.buttonStyle(PrimaryAction()).padding(.top, 8)
+            Button("Try again") { Task { await model.refresh() } }.buttonStyle(PrimaryAction())
+                .keyboardShortcut(.defaultAction).padding(.top, 8)
             Text(detail).font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 8)
         }

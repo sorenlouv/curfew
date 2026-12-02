@@ -56,7 +56,15 @@ Curfew blocks websites the same way SelfControl does, so it's just as hard to ge
 
 ## Install
 
-Curfew needs macOS 14 Sonoma or later. Building it needs Xcode or the Swift 5.9 toolchain.
+Curfew needs macOS 14 Sonoma or later.
+
+**[Download Curfew.pkg](https://github.com/sorenlouv/curfew/releases/latest/download/Curfew.pkg)** (Apple silicon) and open it. The installer asks for an administrator password once, to set up the background helper that applies blocks. Then open **Curfew** from Applications.
+
+The package isn't notarized by Apple yet, so macOS warns you the first time. The [release notes](https://github.com/sorenlouv/curfew/releases/latest) explain how to open it anyway.
+
+### Build from source
+
+On an Intel Mac, or if you'd rather build it yourself, you need Xcode or the Swift 5.9 toolchain:
 
 ```bash
 git clone https://github.com/sorenlouv/curfew.git
@@ -65,7 +73,7 @@ bash scripts/package.sh
 open dist/Curfew.pkg
 ```
 
-The installer asks for an administrator password once, to set up the background helper that applies blocks. Then open **Curfew** from Applications.
+### First run
 
 Curfew comes with one schedule, **Social**, which blocks Reddit and X every night from 23:00 to 07:00. Pause or delete it in the Schedules tab.
 

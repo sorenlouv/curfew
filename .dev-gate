@@ -1,0 +1,2 @@
+# The gate ~/dev/clis/hooks/dev-worktree.py land runs for this repository, read from main.
+bash scripts/verify.sh

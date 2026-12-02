@@ -13,11 +13,11 @@ Blocked websites won't be accesible, even if you quit Curfew or restart your Mac
 
 ## Features
 
-### Block in one click
+### Ad-hoc blocking
 
 Pick the websites you want to block, choose a duration, and press **Block**. 
 
-### Schedules
+### Scheduled blocking
 
 Block websites automatically: you can setup a schedule, so specific websites will be inaccessible at specific times during the week. 
 

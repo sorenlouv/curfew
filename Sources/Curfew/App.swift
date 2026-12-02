@@ -17,7 +17,22 @@ struct CurfewApp: App {
         .defaultSize(width: 480, height: 640)
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Curfew") {
+                    NSApp.orderFrontStandardAboutPanel(options: aboutPanelOptions(Bundle.main.infoDictionary))
+                }
+            }
+        }
     }
+}
+
+/// The About panel shows the version and, in place of the build number, the commit the app was
+/// built from, such as “Version 1.1 (21e8e5c)”, so a running copy can be traced to its source.
+/// The commit is written into the app by scripts/package.sh. A build without one shows the build number.
+func aboutPanelOptions(_ info: [String: Any]?) -> [NSApplication.AboutPanelOptionKey: Any] {
+    guard let revision = info?["CurfewRevision"] as? String, !revision.isEmpty else { return [:] }
+    return [.version: revision]
 }
 
 @MainActor

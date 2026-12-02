@@ -27,7 +27,7 @@ The helper also loads packet-filter rules that reject outgoing TCP and UDP to th
 
 Blocking by address has a cost: another site served from the same address is unreachable for the length of the block. Traffic through a VPN, a proxy or iCloud Private Relay reaches neither layer, and cached content stays readable. This is a personal focus tool.
 
-The local Installer package contains the app with its helper and places an identical helper executable in `/Library/PrivilegedHelperTools` so root never executes code from a movable GUI bundle. The root-owned launchd plist pins the exact app code hash. XPC accepts the signed build from the current console user. Rebuilding the GUI requires reinstalling the matching package. Local builds use ad hoc signatures by default. Set `SIGNING_IDENTITY` to an available code-signing identity when building with one.
+The local Installer package contains the app with its helper and places an identical helper executable in `/Library/PrivilegedHelperTools` so root never executes code from a movable GUI bundle. The root-owned launchd plist pins the exact app code hash. XPC accepts the signed build from the current console user. Rebuilding the GUI requires reinstalling the matching package. A copy of the app that is open during installation is the previous build, which the new helper refuses, so the installer closes it and opens the new build. Local builds use ad hoc signatures by default. Set `SIGNING_IDENTITY` to an available code-signing identity when building with one.
 
 ## Build and verification
 

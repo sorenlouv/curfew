@@ -2,7 +2,33 @@
 set -eu
 [ "$3" = "/" ] || exit 0
 label=dk.sorenlouv.SiteHours.helper
+
+# An app that is open during installation is the previous build, which the new helper refuses.
+# Close it here and open the new build once the helper runs.
+reopen=false
+if /usr/bin/pgrep -x SiteHours >/dev/null 2>&1; then
+    reopen=true
+    /usr/bin/killall SiteHours 2>/dev/null || true
+    tries=0
+    while /usr/bin/pgrep -x SiteHours >/dev/null 2>&1; do
+        tries=$((tries + 1))
+        if [ "$tries" -gt 25 ]; then
+            /usr/bin/killall -9 SiteHours 2>/dev/null || true
+            break
+        fi
+        /bin/sleep 0.2
+    done
+fi
+
 if /bin/launchctl print "system/$label" >/dev/null 2>&1; then
     /bin/launchctl bootout "system/$label"
 fi
 /bin/launchctl bootstrap system "/Library/LaunchDaemons/$label.plist"
+
+# Reopening is a convenience. A failure here must not fail the installation.
+if [ "$reopen" = true ]; then
+    user=$(/usr/bin/stat -f %u /dev/console 2>/dev/null || echo 0)
+    if [ "$user" -gt 0 ]; then
+        /bin/launchctl asuser "$user" /usr/bin/sudo -u "#$user" /usr/bin/open "/Applications/Site Hours.app" || true
+    fi
+fi

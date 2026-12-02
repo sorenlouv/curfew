@@ -81,3 +81,7 @@ Curious how it works under the hood, or want to uninstall? See [How Curfew works
 ## Credits
 
 Curfew is inspired by [SelfControl](https://github.com/SelfControlApp/selfcontrol) by Charlie Stigler, Steve Lambert and contributors. SelfControl's approach of combining the hosts file with firewall rules is the foundation of how Curfew blocks websites. Curfew is a separate implementation in Swift and contains no SelfControl code. If Curfew helps you, give SelfControl a star too.
+
+## License
+
+Curfew is released under the [MIT License](LICENSE).

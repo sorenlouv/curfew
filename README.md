@@ -59,7 +59,7 @@ Curfew blocks websites the same way SelfControl does, so it's just as hard to ge
 Curfew needs macOS 14 Sonoma or later. Building it needs Xcode or the Swift 5.9 toolchain.
 
 ```bash
-git clone <this repository>
+git clone https://github.com/sorenlouv/curfew.git
 cd curfew
 bash scripts/package.sh
 open dist/Curfew.pkg

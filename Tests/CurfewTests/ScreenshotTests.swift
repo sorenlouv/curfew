@@ -62,28 +62,12 @@ final class ScreenshotTests: XCTestCase {
         unselected.selection = []
 
         var count = 0
-        // `titleBar` renders the window as the app configures it: a hidden title bar over the content.
         func shoot(_ name: String, size: CGSize? = nil, dark: Bool = false, titleBar: Bool = false,
                    groups: GroupStore? = nil, _ view: some View, _ model: AppModel) throws {
             count += 1
-            let root = view.environmentObject(model).environmentObject(groups ?? GroupStore(storage: nil))
-            let controller = NSHostingController(rootView: AnyView(root))
-            let style: NSWindow.StyleMask = titleBar ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
-            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size ?? CGSize(width: 440, height: 600)),
-                                  styleMask: style, backing: .buffered, defer: false)
-            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.contentViewController = controller
-            window.setContentSize(size ?? controller.view.fittingSize)
-            window.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-            let target = try XCTUnwrap(titleBar ? window.contentView?.superview : window.contentView)
-            target.layoutSubtreeIfNeeded()
-            let bitmap = try XCTUnwrap(target.bitmapImageRepForCachingDisplay(in: target.bounds))
-            target.cacheDisplay(in: target.bounds, to: bitmap)
-            let file = String(format: "%@/%02d-%@.png", directory, count, name)
-            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: file))
+            let bitmap = try render(view, model, groups: groups ?? GroupStore(storage: nil), size: size, dark: dark, titleBar: titleBar)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                .write(to: URL(fileURLWithPath: String(format: "%@/%02d-%@.png", directory, count, name)))
         }
 
         let main = CGSize(width: 480, height: 640)
@@ -120,5 +104,130 @@ final class ScreenshotTests: XCTestCase {
         try shoot("now-none-chosen", size: main, groups: unselected, Dashboard(), model(idle))
         try shoot("helper-unavailable", size: main, Dashboard(),
                   model(nil, warning: "The helper did not answer. Couldn’t communicate with a helper application."))
+    }
+
+    /// Renders the images shown in the README, with realistic websites, into docs/images.
+    /// It runs on request: README_IMAGES=1 swift test --filter Screenshot
+    @MainActor
+    func testRenderReadmeImages() throws {
+        guard ProcessInfo.processInfo.environment["README_IMAGES"] != nil else {
+            throw XCTSkip("Set README_IMAGES to render the README images.")
+        }
+        let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../docs/images").standardizedFileURL.path
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        _ = NSApplication.shared
+        let preferences = UserDefaults.standard
+        let saved = preferences.object(forKey: "duration")
+        defer { preferences.set(saved, forKey: "duration") }
+
+        let social = Schedule.social
+        let work = Schedule(name: "Deep work", sites: ["youtube.com", "news.ycombinator.com", "linkedin.com"],
+                            weekdays: Set(2...6), start: 9 * 60, end: .duration(180))
+        let weekend = Schedule(name: "Weekend mornings", sites: ["netflix.com", "twitch.tv"],
+                               weekdays: [7, 1], start: 8 * 60, end: .localTime(12 * 60), paused: true)
+        let schedules = [social, work, weekend]
+        let now = Date()
+        let calendar = localCalendar()
+        let morning = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: 1, to: now)!)!
+        func session(_ name: String, _ sites: [String], schedule: Schedule? = nil, began: TimeInterval, ends: Date) -> [String: Any] {
+            var entry: [String: Any] = ["id": UUID().uuidString, "name": name, "sites": Sites.expanded(sites),
+                                        "start": now.addingTimeInterval(-began).timeIntervalSinceReferenceDate,
+                                        "expiry": ends.timeIntervalSinceReferenceDate]
+            entry["scheduleID"] = schedule?.id.uuidString
+            return entry
+        }
+        func state(_ sessions: [[String: Any]] = []) throws -> BlockState {
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(BlockState(schedules: schedules))) as? [String: Any])
+            object["sessions"] = sessions
+            return try JSONDecoder().decode(BlockState.self, from: JSONSerialization.data(withJSONObject: object))
+        }
+        func model(_ state: BlockState) -> AppModel {
+            let model = AppModel { _ in Reply(state: state, error: nil, warning: nil) }
+            model.state = state
+            return model
+        }
+        let idle = try state()
+        let blocking = try state([
+            session("Video", ["youtube.com", "netflix.com", "twitch.tv"], began: 1800, ends: now.addingTimeInterval(52 * 60)),
+            session("Social", Sites.social, schedule: social, began: 3600, ends: morning)
+        ])
+        let groups = GroupStore(storage: nil)
+        groups.save(SiteGroup(name: "Video", sites: ["youtube.com", "netflix.com", "twitch.tv"]))
+        groups.save(SiteGroup(name: "Shopping", sites: ["amazon.com", "ebay.com", "etsy.com"]))
+        groups.selection = Set(groups.groups.filter { ["Social", "Video"].contains($0.name) }.map(\.id))
+
+        let window = CGSize(width: 480, height: 560)
+        func shoot(size: CGSize? = nil, dark: Bool = false, titleBar: Bool = false,
+                   _ view: some View, _ model: AppModel) throws -> NSBitmapImageRep {
+            try render(view, model, groups: groups, size: size, dark: dark, titleBar: titleBar)
+        }
+        func save(_ name: String, _ windows: NSBitmapImageRep...) throws {
+            try framed(windows).write(to: URL(fileURLWithPath: "\(directory)/\(name).png"))
+        }
+        preferences.set(90, forKey: "duration")
+        try save("hero", shoot(size: window, titleBar: true, Dashboard(), model(idle)),
+                 shoot(size: window, dark: true, titleBar: true, Dashboard(), model(idle)))
+        try save("blocking", shoot(size: window, titleBar: true, Dashboard(), model(blocking)))
+        try save("schedules", shoot(size: window, titleBar: true, Dashboard(section: .schedules), model(blocking)))
+        try save("schedule-editor", shoot(ScheduleEditor(schedule: work, creating: false), model(idle)))
+        try save("groups", shoot(GroupsSheet(), model(idle)))
+    }
+
+    /// Lays windows out side by side with rounded corners and a soft shadow on a transparent background.
+    private func framed(_ windows: [NSBitmapImageRep]) throws -> Data {
+        let margin = 96, gap = 64, radius: CGFloat = 32
+        let width = windows.map(\.pixelsWide).reduce(0, +) + gap * (windows.count - 1) + 2 * margin
+        let height = (windows.map(\.pixelsHigh).max() ?? 0) + 2 * margin
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: try XCTUnwrap(windows.first?.colorSpace.cgColorSpace),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        var x = margin
+        for window in windows {
+            let image = try XCTUnwrap(window.cgImage)
+            let rect = CGRect(x: x, y: height - margin - window.pixelsHigh, width: window.pixelsWide, height: window.pixelsHigh)
+            let shape = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 0, height: -24), blur: 64, color: CGColor(gray: 0, alpha: 0.28))
+            context.addPath(shape)
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.fillPath()
+            context.restoreGState()
+            context.saveGState()
+            context.addPath(shape)
+            context.clip()
+            context.draw(image, in: rect)
+            context.restoreGState()
+            context.addPath(shape)
+            context.setStrokeColor(CGColor(gray: 0.5, alpha: 0.35))
+            context.setLineWidth(2)
+            context.strokePath()
+            x += window.pixelsWide + gap
+        }
+        let output = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
+        return try XCTUnwrap(output.representation(using: .png, properties: [:]))
+    }
+
+    /// Renders one view as a bitmap. `titleBar` renders the window as the app configures it: a hidden title bar over the content.
+    @MainActor
+    private func render(_ view: some View, _ model: AppModel, groups: GroupStore, size: CGSize?, dark: Bool,
+                        titleBar: Bool) throws -> NSBitmapImageRep {
+        let root = view.environmentObject(model).environmentObject(groups)
+        let controller = NSHostingController(rootView: AnyView(root))
+        let style: NSWindow.StyleMask = titleBar ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size ?? CGSize(width: 440, height: 600)),
+                              styleMask: style, backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.contentViewController = controller
+        window.setContentSize(size ?? controller.view.fittingSize)
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let target = try XCTUnwrap(titleBar ? window.contentView?.superview : window.contentView)
+        target.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(target.bitmapImageRepForCachingDisplay(in: target.bounds))
+        target.cacheDisplay(in: target.bounds, to: bitmap)
+        return bitmap
     }
 }

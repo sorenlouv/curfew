@@ -62,6 +62,21 @@ final class GroupStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testBlockNowListsGroupWebsitesReadOnlyAndTypedWebsitesRemovable() {
+        let store = GroupStore(storage: nil)
+        func shown() -> [String] { store.shownSites.map { $0.typed ? "\($0.name) ×" : $0.name } }
+        XCTAssertEqual(shown(), ["reddit.com", "x.com", "twitter.com"])
+        // x.com is in Social too. It is listed once, as typed, so it can be removed.
+        store.add(websites: ["facebook.com", "x.com"])
+        XCTAssertEqual(shown(), ["reddit.com", "twitter.com", "facebook.com ×", "x.com ×"])
+        XCTAssertEqual(Set(store.shownSites.map(\.name)), Set(store.chosenSites))
+        store.remove(website: "x.com")
+        XCTAssertEqual(shown(), ["reddit.com", "x.com", "twitter.com", "facebook.com ×"])
+        store.selection = []
+        XCTAssertEqual(shown(), ["facebook.com ×"])
+    }
+
+    @MainActor
     func testChoiceFromTheSingleSelectionVersionIsKept() throws {
         let suite = "CurfewTests.\(UUID().uuidString)"
         let storage = try XCTUnwrap(UserDefaults(suiteName: suite))

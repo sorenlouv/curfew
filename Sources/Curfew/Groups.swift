@@ -9,6 +9,13 @@ struct SiteGroup: Identifiable, Codable, Equatable {
     var sites: [String]
 }
 
+/// A website listed in Block now. A typed website can be removed there. A chosen group's website can't.
+struct ShownSite: Identifiable, Equatable {
+    let name: String
+    let typed: Bool
+    var id: String { name }
+}
+
 /// What Block now blocks: the chosen groups and the websites typed there. Both are kept in the
 /// app's preferences, so the next block starts from the same choice.
 @MainActor
@@ -54,6 +61,14 @@ final class GroupStore: ObservableObject {
 
     /// Everything a block started now would block: the chosen groups' websites, then the typed ones.
     var chosenSites: [String] { unique(groupSites + websites) }
+
+    /// The same websites, each listed once as Block now shows them. A website that was typed and is
+    /// also in a chosen group is listed as typed, so it can still be removed from the typed ones.
+    var shownSites: [ShownSite] {
+        let typed = Set(websites)
+        return groupSites.filter { !typed.contains($0) }.map { ShownSite(name: $0, typed: false) }
+            + websites.map { ShownSite(name: $0, typed: true) }
+    }
 
     /// A block is named after its groups, then the typed websites that the groups don't already
     /// include, such as “Social and facebook.com” or “facebook.com and 2 more”.

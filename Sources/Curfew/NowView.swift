@@ -82,7 +82,8 @@ struct StartBlock: View {
         }
     }
 
-    /// Groups are chosen here and changed in the Groups tab. Websites in no group are typed below them.
+    /// Groups are chosen here and changed in the Groups tab. Below them is every website the block
+    /// covers: the chosen groups' websites, read-only, then the typed ones, which can be removed.
     private var websites: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Websites").sectionLabel()
@@ -94,16 +95,11 @@ struct StartBlock: View {
                             .accessibilityAddTraits(groups.selection.contains(group.id) ? .isSelected : [])
                     }
                 }
-                .animation(.snappy(duration: 0.2), value: groups.selection)
-                if !groups.selected.isEmpty {
-                    Text(groups.groupSites.joined(separator: ", ")).lineLimit(2)
-                        .font(.callout).foregroundStyle(.secondary)
-                }
             }
-            if !groups.websites.isEmpty {
+            if !groups.shownSites.isEmpty {
                 Flow(spacing: 8) {
-                    ForEach(groups.websites, id: \.self) { site in
-                        SiteChip(site: site) { groups.remove(website: site) }
+                    ForEach(groups.shownSites) { site in
+                        SiteChip(site: site.name, remove: site.typed ? { groups.remove(website: site.name) } : nil)
                     }
                 }
             }
@@ -119,7 +115,8 @@ struct StartBlock: View {
                 }
             }
         }
-        .animation(.snappy(duration: 0.2), value: groups.websites)
+        .animation(.snappy(duration: 0.2), value: groups.selection)
+        .animation(.snappy(duration: 0.2), value: groups.shownSites)
     }
 
     /// Adds the websites in the field. Text that isn't a website stays there with an explanation,
@@ -170,24 +167,26 @@ struct Chip: ButtonStyle {
     }
 }
 
-/// A website typed in Block now. It is always part of the block, so it has no off state, only a
-/// button that removes it.
+/// A website in Block now. It is always part of the block, so it has no off state. A typed website
+/// has a button that removes it. A chosen group's website has none: it goes when the group is deselected.
 struct SiteChip: View {
     let site: String
-    let remove: () -> Void
+    var remove: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 6) {
             Text(site).lineLimit(1).truncationMode(.middle)
-            Button(action: remove) {
-                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-                    .frame(width: 16, height: 16).contentShape(Circle())
+            if let remove {
+                Button(action: remove) {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                        .frame(width: 16, height: 16).contentShape(Circle())
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .help("Remove \(site)").accessibilityLabel("Remove \(site)")
             }
-            .buttonStyle(.plain).foregroundStyle(.secondary)
-            .help("Remove \(site)").accessibilityLabel("Remove \(site)")
         }
         .font(.system(size: 13, weight: .medium))
-        .padding(.leading, 12).padding(.trailing, 7).frame(height: 30)
+        .padding(.leading, 12).padding(.trailing, remove == nil ? 12 : 7).frame(height: 30)
         .foregroundStyle(Palette.ink)
         .background(Palette.wash, in: Capsule(style: .circular))
         .overlay(Capsule(style: .circular).strokeBorder(Palette.accent.opacity(0.35)))

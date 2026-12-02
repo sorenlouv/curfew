@@ -4,6 +4,7 @@ import SwiftUI
 enum AppSection: String, CaseIterable {
     case now = "Now"
     case schedules = "Schedules"
+    case groups = "Groups"
 }
 
 struct Dashboard: View {
@@ -37,6 +38,8 @@ struct Dashboard: View {
                                 NowView(composing: $composing) { section = .schedules }.transition(.opacity)
                             case .schedules:
                                 SchedulesView().transition(.opacity)
+                            case .groups:
+                                GroupsView().transition(.opacity)
                             }
                         }
                         .animation(.smooth(duration: 0.25), value: section)
@@ -60,7 +63,7 @@ struct Dashboard: View {
     }
 }
 
-/// The two top-level pages. The selection slides between them.
+/// The top-level pages. The selection slides between them.
 struct SectionSwitcher: View {
     @Binding var selection: AppSection
     @Namespace private var namespace

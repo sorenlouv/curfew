@@ -60,6 +60,11 @@ final class ScreenshotTests: XCTestCase {
         both.selection = Set(both.groups.map(\.id))
         let unselected = GroupStore(storage: nil)
         unselected.selection = []
+        let typed = GroupStore(storage: nil)
+        typed.add(websites: ["facebook.com", "linkedin.com", "a-very-long-website-name-for-reading.example.com"])
+        let typedOnly = GroupStore(storage: nil)
+        for group in typedOnly.groups { typedOnly.remove(group) }
+        typedOnly.add(websites: ["facebook.com"])
 
         var count = 0
         func shoot(_ name: String, size: CGSize? = nil, dark: Bool = false, titleBar: Bool = false,
@@ -91,12 +96,15 @@ final class ScreenshotTests: XCTestCase {
         try shoot("schedule-new", ScheduleEditor(schedule: Schedule(), creating: true), model(idle))
         try shoot("schedule-edit", ScheduleEditor(schedule: weekend, creating: false), model(idle))
         try shoot("schedule-edit-dark", dark: true, ScheduleEditor(schedule: work, creating: false), model(idle))
-        try shoot("group-new", GroupsSheet(route: .new), model(idle))
-        try shoot("group-edit", groups: many, GroupsSheet(route: .edit(many.groups[0])), model(idle))
-        try shoot("groups", groups: many, GroupsSheet(), model(idle))
-        try shoot("groups-dark", dark: true, GroupsSheet(), model(idle))
-        try shoot("groups-empty", groups: none, GroupsSheet(), model(idle))
+        try shoot("group-new", GroupEditor(group: SiteGroup(name: "", sites: []), isNew: true) {}, model(idle))
+        try shoot("group-edit", groups: many, GroupEditor(group: many.groups[0], isNew: false) {}, model(idle))
+        try shoot("groups", size: main, groups: many, Dashboard(section: .groups), model(idle))
+        try shoot("groups-dark", size: main, dark: true, Dashboard(section: .groups), model(idle))
+        try shoot("groups-empty", size: main, groups: none, Dashboard(section: .groups), model(idle))
         preferences.set(30, forKey: "duration")
+        try shoot("now-typed-websites", size: main, groups: typed, Dashboard(), model(idle))
+        try shoot("now-typed-websites-dark", size: main, dark: true, groups: typed, Dashboard(), model(idle))
+        try shoot("now-only-typed", size: main, groups: typedOnly, Dashboard(), model(idle))
         try shoot("window", size: main, titleBar: true, Dashboard(), model(idle))
         try shoot("now-two-groups", size: main, groups: both, Dashboard(), model(idle))
         many.selection = Set(many.groups.map(\.id))
@@ -156,6 +164,7 @@ final class ScreenshotTests: XCTestCase {
         groups.save(SiteGroup(name: "Video", sites: ["youtube.com", "netflix.com", "twitch.tv"]))
         groups.save(SiteGroup(name: "Shopping", sites: ["amazon.com", "ebay.com", "etsy.com"]))
         groups.selection = Set(groups.groups.filter { ["Social", "Video"].contains($0.name) }.map(\.id))
+        groups.add(websites: ["linkedin.com"])
 
         let window = CGSize(width: 480, height: 560)
         func shoot(size: CGSize? = nil, dark: Bool = false, titleBar: Bool = false,
@@ -171,7 +180,7 @@ final class ScreenshotTests: XCTestCase {
         try save("blocking", shoot(size: window, titleBar: true, Dashboard(), model(blocking)))
         try save("schedules", shoot(size: window, titleBar: true, Dashboard(section: .schedules), model(blocking)))
         try save("schedule-editor", shoot(ScheduleEditor(schedule: work, creating: false), model(idle)))
-        try save("groups", shoot(GroupsSheet(), model(idle)))
+        try save("groups", shoot(size: window, titleBar: true, Dashboard(section: .groups), model(idle)))
     }
 
     /// Lays windows out side by side with rounded corners and a soft shadow on a transparent background.

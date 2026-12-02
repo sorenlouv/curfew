@@ -31,20 +31,23 @@ struct StartBlock: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var groups: GroupStore
     @AppStorage("duration") private var minutes = 30
-    @State private var groupsDialog: GroupsRoute?
+    /// A website being typed. It is blocked with the rest even before Return adds it.
+    @State private var typing = ""
+    /// Why the field's text was refused, shown while the field still holds that text.
+    @State private var problem: (text: String, message: String)?
+    @FocusState private var fieldFocused: Bool
     let activeCount: Int
     let showActive: () -> Void
     let openSchedules: () -> Void
 
-    /// The websites of every chosen group, without repeats.
+    /// What pressing Block would block, including the websites still in the field.
     private var sites: [String] {
-        var seen = Set<String>()
-        return groups.selected.flatMap(\.sites).filter { seen.insert($0).inserted }
+        let chosen = groups.chosenSites
+        return chosen + splitSites(typing).names.filter { !chosen.contains($0) }
     }
-    private var names: String { groups.selected.map(\.name).formatted(.list(type: .and)) }
-    /// The chosen groups are already highlighted above, so the button names only the duration.
+    /// The chosen websites are already shown above, so the button names only the duration.
     private var action: String {
-        groups.selected.isEmpty ? "Choose websites to block" : "Block for \(durationText(minutes))"
+        sites.isEmpty ? "Choose websites to block" : "Block for \(durationText(minutes))"
     }
 
     var body: some View {
@@ -61,8 +64,11 @@ struct StartBlock: View {
                 duration
             }.card()
             Button {
-                // One block covers every chosen group, named after them.
-                let command = Command.start(id: UUID(), name: String(names.prefix(80)), sites: sites, minutes: minutes)
+                // A website still in the field is added first, so it is part of the block and of its name.
+                guard addTyped() else { return }
+                // One block covers every chosen group and website, named after them.
+                let command = Command.start(id: UUID(), name: String(groups.blockName.prefix(80)),
+                                            sites: groups.chosenSites, minutes: minutes)
                 Task { if await model.send(command) { showActive() } }
             } label: {
                 Text(action).lineLimit(1).minimumScaleFactor(0.85)
@@ -74,46 +80,61 @@ struct StartBlock: View {
                 NextSchedule(schedules: schedules, open: openSchedules)
             }
         }
-        .sheet(item: $groupsDialog) { GroupsSheet(route: $0) }
     }
 
+    /// Groups are chosen here and changed in the Groups tab. Websites in no group are typed below them.
     private var websites: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Websites").sectionLabel()
-            Flow(spacing: 8) {
-                ForEach(groups.groups) { group in
-                    Button(group.name) { groups.toggle(group) }
-                        .buttonStyle(Chip(selected: groups.selection.contains(group.id)))
-                        .accessibilityAddTraits(groups.selection.contains(group.id) ? .isSelected : [])
-                        .contextMenu {
-                            Button("Edit…") { groupsDialog = .edit(group) }
-                            Button("Delete", role: .destructive) { groups.remove(group) }
-                        }
+            if !groups.groups.isEmpty {
+                Flow(spacing: 8) {
+                    ForEach(groups.groups) { group in
+                        Button(group.name) { groups.toggle(group) }
+                            .buttonStyle(Chip(selected: groups.selection.contains(group.id)))
+                            .accessibilityAddTraits(groups.selection.contains(group.id) ? .isSelected : [])
+                    }
                 }
-                Button { groupsDialog = .new } label: {
-                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
-                }
-                .buttonStyle(Chip(selected: false, symbol: true))
-                .help("New group").accessibilityLabel("New group")
-                // Always here, whatever is selected. Opens the list of every group.
-                if !groups.groups.isEmpty {
-                    Button("Edit") { groupsDialog = .list }.buttonStyle(LinkAction())
-                        .frame(height: 30).padding(.leading, 4)
-                        .help("Edit groups").accessibilityLabel("Edit groups")
+                .animation(.snappy(duration: 0.2), value: groups.selection)
+                if !groups.selected.isEmpty {
+                    Text(groups.groupSites.joined(separator: ", ")).lineLimit(2)
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
-            .animation(.snappy(duration: 0.2), value: groups.selection)
-            Group {
-                if groups.groups.isEmpty {
-                    Text("Add a group of websites with the plus button.")
-                } else if groups.selected.isEmpty {
-                    Text("Choose one or more groups.")
-                } else {
-                    Text(sites.joined(separator: ", ")).lineLimit(2)
+            if !groups.websites.isEmpty {
+                Flow(spacing: 8) {
+                    ForEach(groups.websites, id: \.self) { site in
+                        SiteChip(site: site) { groups.remove(website: site) }
+                    }
                 }
             }
-            .font(.callout).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("Add website", text: $typing, prompt: Text("Add website").foregroundColor(Palette.ink.opacity(0.4)))
+                    .textFieldStyle(.plain).focused($fieldFocused)
+                    .padding(.horizontal, 10).frame(height: 32).field()
+                    .onSubmit { if addTyped() { fieldFocused = true } }
+                    // A comma ends a website, as in the schedule editor.
+                    .onChange(of: typing) { _, text in if text.contains(",") { addTyped() } }
+                if let problem, problem.text == typing {
+                    Text(problem.message).font(.caption).foregroundStyle(.red)
+                }
+            }
         }
+        .animation(.snappy(duration: 0.2), value: groups.websites)
+    }
+
+    /// Adds the websites in the field. Text that isn't a website stays there with an explanation,
+    /// and the answer is false.
+    @discardableResult
+    private func addTyped() -> Bool {
+        let typed = splitSites(typing)
+        groups.add(websites: typed.names)
+        typing = typed.rejected.joined(separator: " ")
+        guard let first = typed.rejected.first else {
+            problem = nil
+            return true
+        }
+        problem = (typing, "“\(first.prefix(60))” isn’t a website. Enter a name such as reddit.com.")
+        return false
     }
 
     private var duration: some View {
@@ -136,17 +157,41 @@ struct StartBlock: View {
 
 struct Chip: ButtonStyle {
     let selected: Bool
-    var symbol = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, symbol ? 0 : 14).frame(width: symbol ? 30 : nil, height: 30)
+            .padding(.horizontal, 14).frame(height: 30)
             .foregroundStyle(selected ? Palette.onAccent : Palette.ink)
             // A circular capsule, so the fill and the border follow exactly the same outline.
             .background(selected ? Palette.accent : Palette.field, in: Capsule(style: .circular))
             .overlay(Capsule(style: .circular).strokeBorder(selected ? Palette.accent : Palette.line))
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Capsule(style: .circular))
+    }
+}
+
+/// A website typed in Block now. It is always part of the block, so it has no off state, only a
+/// button that removes it.
+struct SiteChip: View {
+    let site: String
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(site).lineLimit(1).truncationMode(.middle)
+            Button(action: remove) {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                    .frame(width: 16, height: 16).contentShape(Circle())
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .help("Remove \(site)").accessibilityLabel("Remove \(site)")
+        }
+        .font(.system(size: 13, weight: .medium))
+        .padding(.leading, 12).padding(.trailing, 7).frame(height: 30)
+        .foregroundStyle(Palette.ink)
+        .background(Palette.wash, in: Capsule(style: .circular))
+        .overlay(Capsule(style: .circular).strokeBorder(Palette.accent.opacity(0.35)))
+        .accessibilityElement(children: .contain)
     }
 }
 

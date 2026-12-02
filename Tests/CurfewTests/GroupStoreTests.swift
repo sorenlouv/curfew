@@ -23,6 +23,42 @@ final class GroupStoreTests: XCTestCase {
         XCTAssertEqual(GroupStore(storage: storage).selected.map(\.name), ["Video"])
         store.toggle(video)
         XCTAssertTrue(GroupStore(storage: storage).selected.isEmpty)
+
+        // Changing a group that isn't chosen leaves it unchosen.
+        store.save(SiteGroup(id: video.id, name: "Video", sites: ["youtube.com", "netflix.com"]))
+        XCTAssertTrue(GroupStore(storage: storage).selected.isEmpty)
+    }
+
+    @MainActor
+    func testTypedWebsitesAreBlockedWithTheGroupsAndRemembered() throws {
+        let suite = "CurfewTests.\(UUID().uuidString)"
+        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+
+        let store = GroupStore(storage: storage)
+        XCTAssertEqual(store.chosenSites, ["reddit.com", "x.com", "twitter.com"])
+        store.add(websites: ["facebook.com", "x.com", "facebook.com"])
+        XCTAssertEqual(store.websites, ["facebook.com", "x.com"])
+        XCTAssertEqual(store.chosenSites, ["reddit.com", "x.com", "twitter.com", "facebook.com"])
+        // x.com is already in Social, so the name leaves it out.
+        XCTAssertEqual(store.blockName, ["Social", "facebook.com"].formatted(.list(type: .and)))
+
+        let reopened = GroupStore(storage: storage)
+        XCTAssertEqual(reopened.websites, ["facebook.com", "x.com"])
+        reopened.remove(website: "x.com")
+        XCTAssertEqual(GroupStore(storage: storage).websites, ["facebook.com"])
+    }
+
+    @MainActor
+    func testABlockIsNamedAfterItsGroupsAndTypedWebsites() {
+        let store = GroupStore(storage: nil)
+        store.add(websites: ["facebook.com", "linkedin.com"])
+        XCTAssertEqual(store.blockName, ["Social", "facebook.com", "linkedin.com"].formatted(.list(type: .and)))
+        store.add(websites: ["instagram.com"])
+        XCTAssertEqual(store.blockName, ["Social", "3 websites"].formatted(.list(type: .and)))
+        store.selection = []
+        XCTAssertEqual(store.blockName, ["facebook.com", "2 more"].formatted(.list(type: .and)))
+        XCTAssertEqual(store.chosenSites, ["facebook.com", "linkedin.com", "instagram.com"])
     }
 
     @MainActor

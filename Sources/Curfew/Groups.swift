@@ -9,6 +9,8 @@ struct SiteGroup: Identifiable, Codable, Equatable {
     var sites: [String]
 }
 
+/// What Block now blocks: the chosen groups and the websites typed there. Both are kept in the
+/// app's preferences, so the next block starts from the same choice.
 @MainActor
 final class GroupStore: ObservableObject {
     static let defaults = [SiteGroup(name: "Social", sites: ["reddit.com", "x.com", "twitter.com"]),
@@ -19,11 +21,16 @@ final class GroupStore: ObservableObject {
     @Published var selection: Set<UUID> {
         didSet { storage?.set(selection.map(\.uuidString), forKey: "selectedGroups") }
     }
+    /// Websites typed in Block now, blocked along with the chosen groups until they are removed.
+    @Published private(set) var websites: [String] {
+        didSet { storage?.set(websites, forKey: "websites") }
+    }
     private let storage: UserDefaults?
 
     /// Pass nil to keep the groups in memory only.
     init(storage: UserDefaults? = .standard) {
         self.storage = storage
+        websites = storage?.stringArray(forKey: "websites") ?? []
         // Saved groups are used as they are, including an empty list after every group was removed.
         let stored = storage?.data(forKey: "groups").flatMap { try? JSONDecoder().decode([SiteGroup].self, from: $0) }
         let loaded = stored ?? Self.defaults
@@ -42,17 +49,46 @@ final class GroupStore: ObservableObject {
     /// The chosen groups, in the order they are shown.
     var selected: [SiteGroup] { groups.filter { selection.contains($0.id) } }
 
+    /// The websites of the chosen groups, without repeats.
+    var groupSites: [String] { unique(selected.flatMap(\.sites)) }
+
+    /// Everything a block started now would block: the chosen groups' websites, then the typed ones.
+    var chosenSites: [String] { unique(groupSites + websites) }
+
+    /// A block is named after its groups, then the typed websites that the groups don't already
+    /// include, such as “Social and facebook.com” or “facebook.com and 2 more”.
+    var blockName: String {
+        let groupSites = Set(groupSites)
+        let extra = websites.filter { !groupSites.contains($0) }
+        var parts = selected.map(\.name)
+        if extra.count <= 2 { parts += extra }
+        else if parts.isEmpty { parts = [extra[0], "\(extra.count - 1) more"] }
+        else { parts.append("\(extra.count) websites") }
+        return parts.formatted(.list(type: .and))
+    }
+
     func toggle(_ group: SiteGroup) {
         if selection.contains(group.id) { selection.remove(group.id) } else { selection.insert(group.id) }
     }
 
+    /// Adds websites to Block now, after the ones already there.
+    func add(websites names: [String]) {
+        let new = unique(names).filter { !websites.contains($0) }
+        if !new.isEmpty { websites += new }
+    }
+
+    func remove(website name: String) {
+        websites.removeAll { $0 == name }
+    }
+
+    /// A new group is chosen in Block now straight away. A changed group keeps its place in the choice.
     func save(_ group: SiteGroup) {
         if let index = groups.firstIndex(where: { $0.id == group.id }) {
             groups[index] = group
         } else {
             groups.append(group)
+            selection.insert(group.id)
         }
-        selection.insert(group.id)
         persist()
     }
 
@@ -64,6 +100,11 @@ final class GroupStore: ObservableObject {
 
     private func persist() {
         storage?.set(try? JSONEncoder().encode(groups), forKey: "groups")
+    }
+
+    private func unique(_ names: [String]) -> [String] {
+        var seen = Set<String>()
+        return names.filter { seen.insert($0).inserted }
     }
 
     /// The app was called Site Hours, and its groups, choice and duration were kept under that
@@ -170,94 +211,33 @@ struct WebsiteEditor: View {
     }
 }
 
-/// Where the groups dialog opens: on the list of groups, or directly on one group's form.
-enum GroupsRoute: Identifiable {
-    case list
-    case new
-    case edit(SiteGroup)
-
-    var id: String {
-        switch self {
-        case .list: "list"
-        case .new: "new"
-        case .edit(let group): group.id.uuidString
-        }
-    }
-}
-
-/// The one place where groups are added, changed and deleted. It shows the list of groups,
-/// and a group's form takes the list's place while that group is edited.
-struct GroupsSheet: View {
+/// The Groups tab: every group, to add, change and delete. Groups are chosen in the Now tab.
+struct GroupsView: View {
     @EnvironmentObject private var groups: GroupStore
-    @Environment(\.dismiss) private var dismiss
     @State private var editing: SiteGroup?
-    @State private var adding: Bool
-    /// Opened on a form by a shortcut, so finishing the form closes the dialog.
-    private let direct: Bool
-
-    init(route: GroupsRoute = .list) {
-        switch route {
-        case .list:
-            direct = false
-            _editing = State(initialValue: nil)
-            _adding = State(initialValue: false)
-        case .new:
-            direct = true
-            _editing = State(initialValue: SiteGroup(name: "", sites: []))
-            _adding = State(initialValue: true)
-        case .edit(let group):
-            direct = true
-            _editing = State(initialValue: group)
-            _adding = State(initialValue: false)
-        }
-    }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            if let group = editing {
-                GroupEditor(group: group, isNew: adding) {
-                    if direct { dismiss() } else { editing = nil }
-                }
-                .id(group.id).transition(.opacity)
-            } else {
-                list.transition(.opacity)
-            }
-        }
-        .animation(.smooth(duration: 0.2), value: editing?.id)
-    }
-
-    private var list: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Website groups").font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text("Website groups").pageTitle()
             if groups.groups.isEmpty {
-                Text("No groups yet. A group is a set of websites that you block together.")
-                    .font(.callout).foregroundStyle(.secondary).card(padding: 16)
+                Text("No groups yet. A group is a set of websites that you can choose together in the Now tab.")
+                    .font(.callout).foregroundStyle(.secondary).card()
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(groups.groups.enumerated()), id: \.element.id) { index, group in
                         if index > 0 { Divider().overlay(Palette.line).padding(.horizontal, 16) }
-                        GroupRow(group: group) {
-                            adding = false
-                            editing = group
-                        }
+                        GroupRow(group: group) { editing = group }
                     }
                 }
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            HStack(spacing: 8) {
-                Button {
-                    adding = true
-                    editing = SiteGroup(name: "", sites: [])
-                } label: { Label("New group", systemImage: "plus") }
-                    .buttonStyle(LinkAction())
-                Spacer()
-                Button("Done") { dismiss() }.buttonStyle(PrimaryAction()).keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 4)
+            Button { editing = SiteGroup(name: "", sites: []) } label: { Label("New group", systemImage: "plus") }
+                .buttonStyle(PrimaryAction(fullWidth: true))
         }
-        .padding(24).frame(width: 440)
-        .background(Palette.paper).foregroundStyle(Palette.ink).tint(Palette.accent)
+        .sheet(item: $editing) { group in
+            GroupEditor(group: group, isNew: !groups.groups.contains { $0.id == group.id }) { editing = nil }
+        }
     }
 }
 

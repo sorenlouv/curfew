@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/hero.png" alt="Curfew's Now tab in light and dark mode: pick website groups, choose a duration, press Block" width="860">
+  <img src="docs/images/hero.png" alt="Curfew's Now tab in light and dark mode: pick website groups or type a website, choose a duration, press Block" width="860">
 </p>
 
 Blocked websites won't be accessible, even if you quit Curfew or restart your Mac. There's no way to end a block early.

@@ -9,17 +9,17 @@
   <img src="docs/images/hero.png" alt="Curfew's Now tab in light and dark mode: pick website groups, choose a duration, press Block" width="860">
 </p>
 
-Blocked websites won't be accesible, even if you quit Curfew or restart your Mac. There's no way to end a block early.
+Blocked websites won't be accessible, even if you quit Curfew or restart your Mac. There's no way to end a block early.
 
 ## Features
 
 ### Ad-hoc blocking
 
-Pick the websites you want to block, choose a duration, and press **Block**. 
+Pick the websites you want to block, choose a duration, and press **Block**.
 
 ### Scheduled blocking
 
-Block websites automatically: you can setup a schedule, so specific websites will be inaccessible at specific times during the week. 
+Block websites automatically: you can set up a schedule, so specific websites will be inaccessible at specific times during the week.
 
 <p align="center">
   <img src="docs/images/schedules.png" alt="The Schedules tab with a nightly Social schedule that is blocking, a weekday Deep work schedule and a paused Weekend mornings schedule" width="420">
@@ -49,7 +49,7 @@ open dist/Curfew.pkg
 
 - **A block can't be ended early.** That's the point. Start with a short one to test it out.
 - Blocks apply to every browser and app on the Mac.
-- Blocking works by IP-address, so other websites hosted on the same server can inadvertently become unreachable too.
+- Blocking works by IP address, so other websites hosted on the same server can inadvertently become unreachable too.
 
 ## Credits
 

@@ -1,2 +1,2 @@
-# The gate ~/dev/clis/hooks/dev-worktree.py land runs for this repository, read from main.
+# The checks to run in a task worktree before landing a change on main.
 bash scripts/verify.sh

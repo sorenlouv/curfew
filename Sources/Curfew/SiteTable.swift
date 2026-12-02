@@ -130,7 +130,7 @@ struct SiteTable: View {
                                        guard draft?.original == nil else { return }
                                        draft = text.isEmpty ? nil : SiteDraft(text: text)
                                    }),
-                     placeholder: "Add a website, such as reddit.com", focusRequest: fieldRequest, inline: true,
+                     placeholder: "Add website…", focusRequest: fieldRequest, inline: true,
                      submit: { addTyped() },
                      cancel: {
                          if draft?.original == nil { draft = nil }

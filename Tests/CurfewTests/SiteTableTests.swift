@@ -80,7 +80,7 @@ final class SiteTableTypingTests: XCTestCase {
 
     private func newField(in view: NSView?) -> NSTextField? {
         guard let view else { return nil }
-        if let field = view as? NSTextField, field.placeholderString == "Add a website, such as reddit.com" { return field }
+        if let field = view as? NSTextField, field.placeholderString == "Add website…" { return field }
         for child in view.subviews { if let found = newField(in: child) { return found } }
         return nil
     }
@@ -93,7 +93,7 @@ final class SiteTableTypingTests: XCTestCase {
         keyboard.press(.returnKey)
         XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv"])
         XCTAssertNil(box.draft)
-        XCTAssertEqual(keyboard.fieldName, "Add a website, such as reddit.com", "the field keeps keyboard focus")
+        XCTAssertEqual(keyboard.fieldName, "Add website…", "the field keeps keyboard focus")
         keyboard.type("x.com,")
         XCTAssertEqual(box.sites, ["reddit.com", "twitch.tv", "x.com"])
         XCTAssertNil(box.draft)

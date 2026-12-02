@@ -99,25 +99,30 @@ final class StartBlockTypingTests: XCTestCase {
 
     func testReturnAndCommaAddWebsitesAndTheFieldStaysReady() throws {
         let groups = GroupStore(storage: storage)
+        let social = ["reddit.com", "x.com", "twitter.com"]
         let field = try host(groups, sent: Sent())
         type("facebook.com")
         pressReturn()
-        XCTAssertEqual(groups.websites, ["facebook.com"])
+        XCTAssertEqual(groups.websites, social + ["facebook.com"])
         XCTAssertEqual(field.stringValue, "")
         XCTAssertNotNil(field.currentEditor(), "the field keeps keyboard focus for the next website")
         type("https://www.linkedin.com/feed,")
-        XCTAssertEqual(groups.websites, ["facebook.com", "www.linkedin.com"])
+        XCTAssertEqual(groups.websites, social + ["facebook.com", "www.linkedin.com"])
+        XCTAssertEqual(field.stringValue, "")
+        type("x.com facebook.com")
+        pressReturn()
+        XCTAssertEqual(groups.websites, social + ["facebook.com", "www.linkedin.com"], "websites already listed aren't added again")
         XCTAssertEqual(field.stringValue, "")
         type("nope")
         pressReturn()
-        XCTAssertEqual(groups.websites, ["facebook.com", "www.linkedin.com"])
+        XCTAssertEqual(groups.websites, social + ["facebook.com", "www.linkedin.com"])
         XCTAssertEqual(field.stringValue, "nope", "text that isn't a website stays in the field")
-        XCTAssertEqual(GroupStore(storage: storage).websites, ["facebook.com", "www.linkedin.com"], "typed websites are remembered")
+        XCTAssertEqual(GroupStore(storage: storage).websites, social + ["facebook.com", "www.linkedin.com"], "the list is remembered")
     }
 
     func testBlockIncludesAWebsiteThatIsStillBeingTyped() throws {
         let groups = GroupStore(storage: storage)
-        groups.selection = []
+        groups.choose([])
         let sent = Sent()
         let field = try host(groups, sent: sent)
         type("facebook.com")
@@ -137,7 +142,8 @@ final class StartBlockTypingTests: XCTestCase {
         let field = try host(groups, sent: sent)
         type("facebook.com nope")
         pressBlock()
-        XCTAssertEqual(groups.websites, ["facebook.com"], "the website is added, the rest stays to be corrected")
+        XCTAssertEqual(groups.websites, ["reddit.com", "x.com", "twitter.com", "facebook.com"],
+                       "the website is added, the rest stays to be corrected")
         XCTAssertEqual(field.stringValue, "nope")
         XCTAssertFalse(sent.commands.contains { if case .start = $0 { true } else { false } })
     }

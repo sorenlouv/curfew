@@ -52,16 +52,20 @@ final class ScreenshotTests: XCTestCase {
             return model
         }
         let many = GroupStore(storage: nil)
-        for name in ["Video", "Shopping", "Work chat", "Games"] { many.save(SiteGroup(name: name, sites: ["example.com"])) }
-        many.selection = [many.groups[1].id]
+        for (name, site) in [("Video", "youtube.com"), ("Shopping", "amazon.com"), ("Work chat", "slack.com"), ("Games", "twitch.tv")] {
+            many.save(SiteGroup(name: name, sites: [site]))
+        }
+        many.choose(["News"])
         let none = GroupStore(storage: nil)
         for group in none.groups { none.remove(group) }
         let both = GroupStore(storage: nil)
-        both.selection = Set(both.groups.map(\.id))
+        both.choose(both.groups.map(\.name))
         let unselected = GroupStore(storage: nil)
-        unselected.selection = []
+        unselected.choose([])
         let typed = GroupStore(storage: nil)
         typed.add(websites: ["facebook.com", "linkedin.com", "a-very-long-website-name-for-reading.example.com"])
+        let partial = GroupStore(storage: nil)
+        partial.remove(website: "x.com")
         let typedOnly = GroupStore(storage: nil)
         for group in typedOnly.groups { typedOnly.remove(group) }
         typedOnly.add(websites: ["facebook.com"])
@@ -105,9 +109,10 @@ final class ScreenshotTests: XCTestCase {
         try shoot("now-typed-websites", size: main, groups: typed, Dashboard(), model(idle))
         try shoot("now-typed-websites-dark", size: main, dark: true, groups: typed, Dashboard(), model(idle))
         try shoot("now-only-typed", size: main, groups: typedOnly, Dashboard(), model(idle))
+        try shoot("now-group-partly-removed", size: main, groups: partial, Dashboard(), model(idle))
         try shoot("window", size: main, titleBar: true, Dashboard(), model(idle))
         try shoot("now-two-groups", size: main, groups: both, Dashboard(), model(idle))
-        many.selection = Set(many.groups.map(\.id))
+        many.choose(many.groups.map(\.name))
         try shoot("now-six-groups", size: main, groups: many, Dashboard(), model(idle))
         try shoot("now-none-chosen", size: main, groups: unselected, Dashboard(), model(idle))
         try shoot("helper-unavailable", size: main, Dashboard(),
@@ -163,7 +168,7 @@ final class ScreenshotTests: XCTestCase {
         let groups = GroupStore(storage: nil)
         groups.save(SiteGroup(name: "Video", sites: ["youtube.com", "netflix.com", "twitch.tv"]))
         groups.save(SiteGroup(name: "Shopping", sites: ["amazon.com", "ebay.com", "etsy.com"]))
-        groups.selection = Set(groups.groups.filter { ["Social", "Video"].contains($0.name) }.map(\.id))
+        groups.choose(["Social", "Video"])
         groups.add(websites: ["linkedin.com"])
 
         // The size the app opens at.

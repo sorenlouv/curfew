@@ -44,8 +44,8 @@ struct StartBlock: View {
 
     /// What pressing Block would block, including the websites still in the field.
     private var sites: [String] {
-        let chosen = groups.chosenSites
-        return chosen + splitSites(typing).names.filter { !chosen.contains($0) }
+        let listed = groups.websites
+        return listed + splitSites(typing).names.filter { !listed.contains($0) }
     }
     /// The chosen websites are already shown above, so the button names only the duration.
     private var action: String {
@@ -85,44 +85,45 @@ struct StartBlock: View {
         guard addTyped() else { return }
         // One block covers every chosen group and website, named after them.
         let command = Command.start(id: UUID(), name: String(groups.blockName.prefix(80)),
-                                    sites: groups.chosenSites, minutes: minutes)
+                                    sites: groups.websites, minutes: minutes)
         Task { if await model.send(command) { showActive() } }
     }
 
-    /// A chip the keyboard can reach: a group, or a typed website.
+    /// A chip the keyboard can reach: a group, or a website in the list.
     enum Choice: Hashable {
         case group(UUID)
         case site(String)
     }
 
-    /// The groups, then the typed websites. A chosen group's websites can't be changed here, so the
-    /// keyboard passes them by.
+    /// The groups, then the websites.
     private var choices: [Choice] { groups.groups.map { .group($0.id) } + groups.websites.map { .site($0) } }
 
-    /// Groups are chosen here and changed in the Groups tab. Below them is every website the block
-    /// covers: the chosen groups' websites, read-only, then the typed ones, which can be removed.
+    /// Groups are chosen here and changed in the Groups tab. Choosing one adds the websites it is
+    /// missing to the list below, where every website can be removed, whether it came from a group or
+    /// was typed. A group shows as chosen while all of its websites are in the list.
     /// The chips take one Tab stop: the arrow keys move between them, Space chooses a group,
-    /// Delete removes a typed website and Return starts the block.
+    /// Delete removes a website and Return starts the block.
     private var websites: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Websites").sectionLabel()
-            if !groups.groups.isEmpty || !groups.shownSites.isEmpty {
+            if !groups.groups.isEmpty || !groups.websites.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     if !groups.groups.isEmpty {
                         Flow(spacing: 8) {
                             ForEach(groups.groups) { group in
+                                let chosen = groups.isChosen(group)
                                 Button(group.name) { groups.toggle(group) }
-                                    .buttonStyle(Chip(selected: groups.selection.contains(group.id)))
+                                    .buttonStyle(Chip(selected: chosen))
                                     .focusRing(currentChoice == .group(group.id), Capsule(style: .circular))
-                                    .accessibilityAddTraits(groups.selection.contains(group.id) ? .isSelected : [])
+                                    .accessibilityAddTraits(chosen ? .isSelected : [])
                             }
                         }
                     }
-                    if !groups.shownSites.isEmpty {
+                    if !groups.websites.isEmpty {
                         Flow(spacing: 8) {
-                            ForEach(groups.shownSites) { site in
-                                SiteChip(site: site.name, remove: site.typed ? { groups.remove(website: site.name) } : nil)
-                                    .focusRing(currentChoice == .site(site.name), Capsule(style: .circular))
+                            ForEach(groups.websites, id: \.self) { site in
+                                SiteChip(site: site) { groups.remove(website: site) }
+                                    .focusRing(currentChoice == .site(site), Capsule(style: .circular))
                             }
                         }
                     }
@@ -147,8 +148,7 @@ struct StartBlock: View {
                 }
             }
         }
-        .animation(.snappy(duration: 0.2), value: groups.selection)
-        .animation(.snappy(duration: 0.2), value: groups.shownSites)
+        .animation(.snappy(duration: 0.2), value: groups.websites)
     }
 
     /// Adds the websites in the field. Text that isn't a website stays there with an explanation,
@@ -200,26 +200,24 @@ struct Chip: ButtonStyle {
     }
 }
 
-/// A website in Block now. It is always part of the block, so it has no off state. A typed website
-/// has a button that removes it. A chosen group's website has none: it goes when the group is deselected.
+/// A website in Block now. It is always part of the block, so it has no off state, only a button
+/// that removes it, whether it was typed or came with a group.
 struct SiteChip: View {
     let site: String
-    var remove: (() -> Void)?
+    let remove: () -> Void
 
     var body: some View {
         HStack(spacing: 6) {
             Text(site).lineLimit(1).truncationMode(.middle)
-            if let remove {
-                Button(action: remove) {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-                        .frame(width: 16, height: 16).contentShape(Circle())
-                }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .help("Remove \(site)").accessibilityLabel("Remove \(site)")
+            Button(action: remove) {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                    .frame(width: 16, height: 16).contentShape(Circle())
             }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .help("Remove \(site)").accessibilityLabel("Remove \(site)")
         }
         .font(.system(size: 13, weight: .medium))
-        .padding(.leading, 12).padding(.trailing, remove == nil ? 12 : 7).frame(height: 30)
+        .padding(.leading, 12).padding(.trailing, 7).frame(height: 30)
         .foregroundStyle(Palette.ink)
         .background(Palette.wash, in: Capsule(style: .circular))
         .overlay(Capsule(style: .circular).strokeBorder(Palette.accent.opacity(0.35)))

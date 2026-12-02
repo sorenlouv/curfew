@@ -9,86 +9,84 @@ struct SiteGroup: Identifiable, Codable, Equatable {
     var sites: [String]
 }
 
-/// A website listed in Block now. A typed website can be removed there. A chosen group's website can't.
-struct ShownSite: Identifiable, Equatable {
-    let name: String
-    let typed: Bool
-    var id: String { name }
-}
-
-/// What Block now blocks: the chosen groups and the websites typed there. Both are kept in the
-/// app's preferences, so the next block starts from the same choice.
+/// What Block now blocks: one list of websites, each listed once. Choosing a group adds the websites
+/// it is missing, and from then on they are ordinary entries that can be removed one by one. A group
+/// counts as chosen while every one of its websites is in the list. The list is kept in the app's
+/// preferences, so the next block starts from the same websites.
 @MainActor
 final class GroupStore: ObservableObject {
     static let defaults = [SiteGroup(name: "Social", sites: ["reddit.com", "x.com", "twitter.com"]),
                            SiteGroup(name: "News", sites: Sites.news)]
 
     @Published private(set) var groups: [SiteGroup]
-    /// Any number of groups can be chosen for one block.
-    @Published var selection: Set<UUID> {
-        didSet { storage?.set(selection.map(\.uuidString), forKey: "selectedGroups") }
-    }
-    /// Websites typed in Block now, blocked along with the chosen groups until they are removed.
+    /// Everything a block started now would block, in the order the websites were added.
     @Published private(set) var websites: [String] {
-        didSet { storage?.set(websites, forKey: "websites") }
+        didSet { storage?.set(websites, forKey: "blockWebsites") }
     }
     private let storage: UserDefaults?
 
     /// Pass nil to keep the groups in memory only.
     init(storage: UserDefaults? = .standard) {
         self.storage = storage
-        websites = storage?.stringArray(forKey: "websites") ?? []
         // Saved groups are used as they are, including an empty list after every group was removed.
         let stored = storage?.data(forKey: "groups").flatMap { try? JSONDecoder().decode([SiteGroup].self, from: $0) }
         let loaded = stored ?? Self.defaults
         groups = loaded
-        let known = loaded.map(\.id)
-        var chosen = Set(known.prefix(1))
+        if let saved = storage?.stringArray(forKey: "blockWebsites") {
+            websites = Self.unique(saved)
+            return
+        }
+        // Earlier versions kept the chosen groups apart from the typed websites. Both become entries
+        // in the list. Until a choice was saved, the first group was chosen, as it is on a fresh install.
+        var chosen = Set(loaded.prefix(1).map(\.id))
         if let saved = storage?.stringArray(forKey: "selectedGroups") {
             chosen = Set(saved.compactMap(UUID.init))
         } else if let single = storage?.string(forKey: "selectedGroup").flatMap(UUID.init) {
             // Written by the version that allowed one group at a time.
             chosen = [single]
         }
-        selection = chosen.intersection(known)
+        let typed = storage?.stringArray(forKey: "websites") ?? []
+        websites = Self.unique(loaded.filter { chosen.contains($0.id) }.flatMap(\.sites) + typed)
+        storage?.set(websites, forKey: "blockWebsites")
+        for key in ["selectedGroups", "selectedGroup", "websites"] { storage?.removeObject(forKey: key) }
+    }
+
+    /// Whether every website of the group is in the list. Removing one of them unchooses it.
+    func isChosen(_ group: SiteGroup) -> Bool {
+        !group.sites.isEmpty && group.sites.allSatisfy(websites.contains)
     }
 
     /// The chosen groups, in the order they are shown.
-    var selected: [SiteGroup] { groups.filter { selection.contains($0.id) } }
+    var selected: [SiteGroup] { groups.filter(isChosen) }
 
-    /// The websites of the chosen groups, without repeats.
-    var groupSites: [String] { unique(selected.flatMap(\.sites)) }
-
-    /// Everything a block started now would block: the chosen groups' websites, then the typed ones.
-    var chosenSites: [String] { unique(groupSites + websites) }
-
-    /// The same websites, each listed once as Block now shows them. A website that was typed and is
-    /// also in a chosen group is listed as typed, so it can still be removed from the typed ones.
-    var shownSites: [ShownSite] {
-        let typed = Set(websites)
-        return groupSites.filter { !typed.contains($0) }.map { ShownSite(name: $0, typed: false) }
-            + websites.map { ShownSite(name: $0, typed: true) }
-    }
-
-    /// A block is named after its groups, then the typed websites that the groups don't already
-    /// include, such as “Social and facebook.com” or “facebook.com and 2 more”.
+    /// A block is named after its chosen groups, then the websites that those groups don't include,
+    /// such as “Social and facebook.com” or “facebook.com and 2 more”.
     var blockName: String {
-        let groupSites = Set(groupSites)
+        let chosen = selected
+        let groupSites = Set(chosen.flatMap(\.sites))
         let extra = websites.filter { !groupSites.contains($0) }
-        var parts = selected.map(\.name)
+        var parts = chosen.map(\.name)
         if extra.count <= 2 { parts += extra }
         else if parts.isEmpty { parts = [extra[0], "\(extra.count - 1) more"] }
         else { parts.append("\(extra.count) websites") }
         return parts.formatted(.list(type: .and))
     }
 
+    /// Choosing a group adds only the websites that aren't in the list yet. Unchoosing it removes
+    /// all of its websites.
     func toggle(_ group: SiteGroup) {
-        if selection.contains(group.id) { selection.remove(group.id) } else { selection.insert(group.id) }
+        if isChosen(group) {
+            let sites = Set(group.sites)
+            websites.removeAll(where: sites.contains)
+        } else {
+            add(websites: group.sites)
+        }
     }
 
-    /// Adds websites to Block now, after the ones already there.
+    /// Adds websites to Block now, after the ones already there. A website already in the list is
+    /// left where it is, so none is ever listed twice.
     func add(websites names: [String]) {
-        let new = unique(names).filter { !websites.contains($0) }
+        let new = Self.unique(names).filter { !websites.contains($0) }
         if !new.isEmpty { websites += new }
     }
 
@@ -96,35 +94,49 @@ final class GroupStore: ObservableObject {
         websites.removeAll { $0 == name }
     }
 
-    /// A new group is chosen in Block now straight away. A changed group keeps its place in the choice.
+    /// A new group is chosen in Block now straight away. A chosen group stays chosen when it is
+    /// changed, and websites taken out of it leave the list too.
     func save(_ group: SiteGroup) {
         if let index = groups.firstIndex(where: { $0.id == group.id }) {
+            let old = groups[index]
+            let wasChosen = isChosen(old)
             groups[index] = group
+            if wasChosen { follow(old, to: group) }
         } else {
             groups.append(group)
-            selection.insert(group.id)
+            add(websites: group.sites)
         }
         persist()
     }
 
+    /// Deleting a chosen group takes its websites out of the list, as unchoosing it would.
     func remove(_ group: SiteGroup) {
+        let wasChosen = isChosen(group)
         groups.removeAll { $0.id == group.id }
-        selection.remove(group.id)
+        if wasChosen { follow(group, to: nil) }
         persist()
+    }
+
+    /// Brings the list in line with a chosen group that changed or was deleted. Websites dropped from
+    /// it leave the list unless another chosen group still has them, and websites added to it join.
+    private func follow(_ old: SiteGroup, to new: SiteGroup?) {
+        let kept = Set(groups.filter { $0.id != old.id && isChosen($0) }.flatMap(\.sites) + (new?.sites ?? []))
+        websites.removeAll { old.sites.contains($0) && !kept.contains($0) }
+        if let new { add(websites: new.sites) }
     }
 
     private func persist() {
         storage?.set(try? JSONEncoder().encode(groups), forKey: "groups")
     }
 
-    private func unique(_ names: [String]) -> [String] {
+    private static func unique(_ names: [String]) -> [String] {
         var seen = Set<String>()
         return names.filter { seen.insert($0).inserted }
     }
 
     /// The app was called Site Hours, and its groups, choice and duration were kept under that
     /// name. They are copied once, while this app has saved none of its own.
-    nonisolated static let keys = ["groups", "selectedGroups", "selectedGroup", "duration"]
+    nonisolated static let keys = ["groups", "selectedGroups", "selectedGroup", "duration", "blockWebsites"]
     nonisolated static func adopt(_ old: [String: Any]?, into storage: UserDefaults) {
         guard let old, !keys.contains(where: { storage.object(forKey: $0) != nil }) else { return }
         for key in keys { if let value = old[key] { storage.set(value, forKey: key) } }

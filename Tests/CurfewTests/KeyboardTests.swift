@@ -121,10 +121,10 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(groups.groups.last?.sites, ["twitch.tv", "youtube.com"])
     }
 
-    /// Groups are chosen and a typed website removed from the keyboard, then Return on the duration starts the block.
+    /// A group is chosen and websites removed from the keyboard, then Return on the duration starts the block.
     func testABlockFromTheKeyboard() throws {
         let groups = GroupStore(storage: nil)
-        groups.selection = []
+        groups.choose([])
         groups.add(websites: ["facebook.com"])
         let sent = SentCommands()
         let view = StartBlock(activeCount: 0, showActive: {}, openSchedules: {}).padding(24)
@@ -134,10 +134,17 @@ final class KeyboardTests: XCTestCase {
         XCTAssertTrue(keyboard.inSwiftUIControl, "the chips are above the field")
         keyboard.press(.space)
         XCTAssertEqual(groups.selected.map(\.name), ["Social"], "Space chooses the first group")
+        XCTAssertEqual(groups.websites, ["facebook.com", "reddit.com", "x.com", "twitter.com"])
         keyboard.press(.right, times: 2)
         keyboard.press(.delete)
-        XCTAssertEqual(groups.websites, [], "Delete removes the typed website")
+        XCTAssertEqual(groups.websites, ["reddit.com", "x.com", "twitter.com"], "Delete removes the typed website")
         XCTAssertEqual(groups.selected.map(\.name), ["Social"])
+        keyboard.press(.delete)
+        XCTAssertEqual(groups.websites, ["x.com", "twitter.com"], "a group's website is removed the same way")
+        XCTAssertEqual(groups.selected.map(\.name), [], "and the group is no longer chosen")
+        keyboard.press(.left, times: 2)
+        keyboard.press(.space)
+        XCTAssertEqual(groups.websites, ["x.com", "twitter.com", "reddit.com"], "choosing it again adds only what it was missing")
         keyboard.press(.tab)
         XCTAssertEqual(keyboard.fieldName, "Add website")
         keyboard.type("linkedin.com")
@@ -147,19 +154,19 @@ final class KeyboardTests: XCTestCase {
         keyboard.press(.returnKey)
         keyboard.settle(0.5)
         let started = try XCTUnwrap(sent.started, "Return on the duration starts the block")
-        XCTAssertEqual(started.sites, ["reddit.com", "x.com", "twitter.com", "linkedin.com"])
+        XCTAssertEqual(started.sites, ["x.com", "twitter.com", "reddit.com", "linkedin.com"])
         XCTAssertGreaterThan(started.minutes, 0)
     }
 
     /// The chips take the keyboard focus from Tab, never from a click, so typing still goes to the field.
     func testClickingAGroupLeavesTheFocusInTheWebsiteField() throws {
         let groups = GroupStore(storage: nil)
-        groups.selection = []
+        groups.choose([])
         let keyboard = try open(StartBlock(activeCount: 0, showActive: {}, openSchedules: {}).padding(24), SentCommands().model(), groups: groups)
         XCTAssertEqual(keyboard.fieldName, "Add website")
         // Clicks down the left of the form until one lands on the first group.
         let top = try XCTUnwrap(keyboard.window.contentView).bounds.height
-        for y in stride(from: top - 60, to: top - 160, by: -5) where groups.selection.isEmpty {
+        for y in stride(from: top - 60, to: top - 160, by: -5) where groups.selected.isEmpty {
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 keyboard.window.sendEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: 70, y: y), modifierFlags: [],
                                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: keyboard.window.windowNumber,

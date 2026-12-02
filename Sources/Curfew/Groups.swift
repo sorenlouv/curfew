@@ -190,27 +190,6 @@ struct NameField: View {
     }
 }
 
-struct WebsiteEditor: View {
-    @Binding var text: String
-    var height: CGFloat = 76
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            TextEditor(text: $text)
-                .font(.system(size: 13, design: .monospaced)).scrollContentBackground(.hidden)
-                .padding(.horizontal, 5).padding(.vertical, 8)
-                .frame(height: height).field()
-                .accessibilityLabel("Websites")
-            if !text.isEmpty, (try? Sites.parse(text)) == nil {
-                Text("Enter website names such as reddit.com.").font(.caption).foregroundStyle(.red)
-            } else {
-                Text("One per line or separated by commas. Pasted links work too.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
 /// The Groups tab: every group, to add, change and delete. Groups are chosen in the Now tab.
 struct GroupsView: View {
     @EnvironmentObject private var groups: GroupStore
@@ -269,7 +248,9 @@ struct GroupRow: View {
 struct GroupEditor: View {
     @EnvironmentObject private var groups: GroupStore
     @State private var name: String
-    @State private var sites: String
+    @State private var sites: [String]
+    /// A website being typed into the table. It is saved with the rest, so nothing typed is lost.
+    @State private var siteDraft: SiteDraft?
     @State private var confirmDelete = false
     private let group: SiteGroup
     private let isNew: Bool
@@ -280,24 +261,28 @@ struct GroupEditor: View {
         self.isNew = isNew
         dismiss = done
         _name = State(initialValue: group.name)
-        _sites = State(initialValue: group.sites.joined(separator: "\n"))
+        _sites = State(initialValue: group.sites)
     }
 
     private var prepared: SiteGroup? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...40).contains(name.count), let parsed = try? Sites.parse(sites) else { return nil }
+        guard (1...40).contains(name.count),
+              let typed = siteDraft.map({ $0.applied(to: sites) }) ?? sites,
+              let parsed = try? Sites.normalize(typed) else { return nil }
         return SiteGroup(id: group.id, name: name, sites: parsed)
     }
 
     var body: some View {
         EditorSheet(title: isNew ? "New group" : "Edit group", saveTitle: isNew ? "Add group" : "Save changes",
                     canSave: prepared != nil, deleteTitle: isNew ? nil : "Delete group…",
+                    // Return and Escape belong to the website row while one is being typed.
+                    shortcuts: siteDraft == nil,
                     save: {
                         if let prepared { groups.save(prepared) }
                         dismiss()
                     }, delete: { confirmDelete = true }, cancel: dismiss) {
             Field("Name") { NameField(prompt: "For example Video", text: $name) }
-            Field("Websites") { WebsiteEditor(text: $sites, height: 128) }
+            Field("Websites") { SiteTable(sites: $sites, draft: $siteDraft) }
         }
         .alert("Delete \(group.name)?", isPresented: $confirmDelete) {
             Button("Delete group", role: .destructive) {

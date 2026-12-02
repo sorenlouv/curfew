@@ -166,7 +166,8 @@ final class ScreenshotTests: XCTestCase {
         groups.selection = Set(groups.groups.filter { ["Social", "Video"].contains($0.name) }.map(\.id))
         groups.add(websites: ["linkedin.com"])
 
-        let window = CGSize(width: 480, height: 560)
+        // The size the app opens at.
+        let window = CGSize(width: 480, height: 640)
         func shoot(size: CGSize? = nil, dark: Bool = false, titleBar: Bool = false,
                    _ view: some View, _ model: AppModel) throws -> NSBitmapImageRep {
             try render(view, model, groups: groups, size: size, dark: dark, titleBar: titleBar)

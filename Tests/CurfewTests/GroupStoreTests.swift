@@ -81,6 +81,37 @@ final class GroupStoreTests: XCTestCase {
         XCTAssertEqual(store.plan.groupIDs, [store.groups[1].id])
     }
 
+    /// A schedule made from groups is saved again when one of them changes or is deleted. One made
+    /// before groups were kept is left alone.
+    @MainActor
+    func testSchedulesFollowTheirGroups() async throws {
+        let store = GroupStore(storage: nil)
+        let socialGroup = store.groups[0]
+        var plan = BlockPlan()
+        plan.toggle(socialGroup)
+        plan.leaveOut("x.com", of: socialGroup)
+        plan.add(websites: ["facebook.com"], groups: store.groups)
+        let made = Schedule(name: "Evenings", sites: try Sites.normalize(plan.sites(in: store.groups)), plan: plan)
+        let old = Schedule(name: "Old", sites: ["reddit.com"])
+        let sent = SentCommands()
+        let model = sent.model(BlockState(schedules: [made, old]))
+
+        await model.follow(store.groups)
+        XCTAssertTrue(sent.commands.isEmpty, "nothing changed")
+
+        store.save(SiteGroup(id: socialGroup.id, name: "Social", sites: ["reddit.com", "x.com", "bsky.app"]))
+        await model.follow(store.groups)
+        XCTAssertEqual(sent.commands.count, 1)
+        XCTAssertEqual(sent.saved?.id, made.id)
+        XCTAssertEqual(sent.saved?.sites, ["bsky.app", "facebook.com", "reddit.com"], "x.com stays left out, and twitter.com left Social")
+
+        sent.commands = []
+        store.remove(store.groups[0])
+        await model.follow(store.groups)
+        XCTAssertEqual(sent.saved?.sites, made.sites, "the schedule keeps the websites of a deleted group")
+        XCTAssertEqual(sent.saved?.plan, BlockPlan(websites: ["facebook.com", "reddit.com", "twitter.com"]))
+    }
+
     @MainActor
     func testAnUnknownGroupIsDropped() throws {
         try withStorage { storage in

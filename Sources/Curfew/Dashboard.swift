@@ -9,7 +9,14 @@ enum AppSection: String, CaseIterable {
 
 struct Dashboard: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var groups: GroupStore
     @State private var section: AppSection
+
+    /// What schedules made from groups depend on.
+    private struct Following: Equatable {
+        let groups: [SiteGroup]
+        let schedules: [Schedule]?
+    }
 
     init(section: AppSection = .now) {
         _section = State(initialValue: section)
@@ -58,6 +65,9 @@ struct Dashboard: View {
                 try? await Task.sleep(for: .seconds(3))
             }
         }
+        // A schedule made from a group follows it: after a group changes, and at launch for a change made
+        // while the helper couldn't be reached.
+        .task(id: Following(groups: groups.groups, schedules: model.state?.schedules)) { await model.follow(groups.groups) }
     }
 }
 

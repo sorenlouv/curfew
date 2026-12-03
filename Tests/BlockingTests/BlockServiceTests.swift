@@ -112,6 +112,18 @@ final class BlockServiceTests: XCTestCase {
         XCTAssertTrue(try submit().schedules.isEmpty)
     }
 
+    /// The app keeps the groups a schedule was made from with the schedule. The helper blocks its websites alone.
+    func testAScheduleKeepsTheGroupsItWasMadeFrom() throws {
+        var schedule = try XCTUnwrap(try submit().schedules.single)
+        let group = UUID()
+        schedule.plan = BlockPlan(groupIDs: [group], leftOut: [group: ["x.com"]], websites: ["facebook.com"])
+        try submit(.save(schedule))
+        restart()
+        XCTAssertEqual(try submit().schedules.single?.plan, schedule.plan)
+        schedule.plan = BlockPlan(websites: Array(repeating: "a.test", count: 257))
+        XCTAssertNotNil(service.run(.save(schedule)).error)
+    }
+
     /// A running block gains websites and ends later, never the other way, and a repeated request changes nothing.
     func testExtendingABlockOnlyAddsWebsitesAndTime() throws {
         let id = UUID()

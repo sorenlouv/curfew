@@ -25,17 +25,25 @@ final class KeyboardTests: XCTestCase {
         return keyboard
     }
 
-    /// Name, websites, days and time, then Return, as a new schedule is made from the keyboard.
+    /// Name, a group and websites, days and time, then Return, as a new schedule is made from the keyboard.
     func testANewScheduleFromTheKeyboard() throws {
         let sent = SentCommands()
-        let keyboard = try open(ScheduleEditor(schedule: Schedule(), creating: true), sent.model())
+        let groups = GroupStore(storage: nil)
+        let keyboard = try open(ScheduleEditor(schedule: Schedule(), creating: true), sent.model(), groups: groups)
         XCTAssertEqual(keyboard.fieldName, "For example Evenings", "the name has the focus when the sheet opens")
         keyboard.type("Evenings")
         keyboard.press(.tab)
-        XCTAssertEqual(keyboard.fieldName, "Add website…", "the empty list is passed by")
-        keyboard.type("reddit.com")
+        XCTAssertTrue(keyboard.inSwiftUIControl, "the groups come next")
+        XCTAssertNil(keyboard.table, "the empty list is passed by")
+        keyboard.press(.space)
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inList, "Space chose Social, which is one row")
+        XCTAssertEqual(keyboard.table?.numberOfRows, 1)
+        keyboard.press(.tab)
+        XCTAssertEqual(keyboard.fieldName, "Add website…")
+        keyboard.type("youtube.com")
         keyboard.press(.returnKey)
-        keyboard.type("x.com")
+        keyboard.type("twitch.tv")
         keyboard.press(.returnKey)
         XCTAssertNil(sent.saved, "Return adds a typed website instead of saving")
         XCTAssertEqual(keyboard.fieldName, "Add website…", "the field stays ready for the next website")
@@ -54,7 +62,8 @@ final class KeyboardTests: XCTestCase {
         keyboard.settle(0.5)
         let saved = try XCTUnwrap(sent.saved, "Return saves the schedule")
         XCTAssertEqual(saved.name, "Evenings")
-        XCTAssertEqual(saved.sites, ["reddit.com", "x.com"])
+        XCTAssertEqual(saved.sites, ["reddit.com", "twitch.tv", "twitter.com", "x.com", "youtube.com"])
+        XCTAssertEqual(saved.plan, BlockPlan(groupIDs: [groups.groups[0].id], websites: ["youtube.com", "twitch.tv"]))
         XCTAssertEqual(saved.weekdays, [1, 4, 5, 6, 7], "Monday and Tuesday were turned off")
         XCTAssertEqual(saved.start, 0)
         XCTAssertEqual(saved.end, .localTime(8 * 60))
@@ -66,7 +75,9 @@ final class KeyboardTests: XCTestCase {
         let schedule = Schedule(name: "Social", sites: ["reddit.com", "x.com", "twitter.com"])
         let keyboard = try open(ScheduleEditor(schedule: schedule, creating: false), sent.model(BlockState(schedules: [schedule])))
         keyboard.press(.tab)
-        XCTAssertTrue(keyboard.inList, "Tab goes from the name to the websites")
+        XCTAssertTrue(keyboard.inSwiftUIControl, "Tab goes from the name to the groups")
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inList, "and on to the websites, listed one by one as the schedule was saved without groups")
         keyboard.press(.down)
         keyboard.press(.returnKey)
         XCTAssertEqual(keyboard.fieldName, "Website, such as reddit.com", "Return changes the selected website")
@@ -87,11 +98,42 @@ final class KeyboardTests: XCTestCase {
         keyboard.press(.backtab)
         XCTAssertTrue(keyboard.inList, "Shift-Tab goes back to the list")
         keyboard.press(.backtab)
+        keyboard.press(.backtab)
         XCTAssertEqual(keyboard.fieldName, "For example Evenings")
         keyboard.press(.returnKey)
         keyboard.settle(0.5)
         let saved = try XCTUnwrap(sent.saved, "Return in the name saves")
         XCTAssertEqual(saved.sites, ["old.reddit.com", "youtube.com"], "x.com and twitter.com were removed one after the other")
+    }
+
+    /// A website of a group is left out of one schedule, and the group keeps it.
+    func testAScheduleLeavesAWebsiteOutOfItsGroup() throws {
+        let groups = GroupStore(storage: nil)
+        let news = groups.groups[1]
+        let schedule = Schedule(name: "Mornings", sites: try Sites.normalize(news.sites), plan: BlockPlan(groupIDs: [news.id]))
+        let sent = SentCommands()
+        let keyboard = try open(ScheduleEditor(schedule: schedule, creating: false), sent.model(BlockState(schedules: [schedule])),
+                                groups: groups)
+        keyboard.press(.tab)
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inList)
+        XCTAssertEqual(keyboard.table?.numberOfRows, 1, "News is one row")
+        keyboard.press(.down)
+        keyboard.press(.returnKey)
+        XCTAssertEqual(keyboard.table?.numberOfRows, 1 + news.sites.count, "Return opens it")
+        XCTAssertNil(sent.saved, "and doesn't save")
+        keyboard.press(.down)
+        keyboard.press(.delete)
+        XCTAssertEqual(keyboard.table?.numberOfRows, 1 + news.sites.count, "the website stays in the table, left out")
+        keyboard.press(.backtab)
+        keyboard.press(.backtab)
+        XCTAssertEqual(keyboard.fieldName, "For example Evenings")
+        keyboard.press(.returnKey)
+        keyboard.settle(0.5)
+        let saved = try XCTUnwrap(sent.saved, "Return in the name saves")
+        XCTAssertEqual(saved.sites, try Sites.normalize(Array(news.sites.dropFirst())))
+        XCTAssertEqual(saved.plan, BlockPlan(groupIDs: [news.id], leftOut: [news.id: [news.sites[0]]]))
+        XCTAssertEqual(groups.groups[1].sites, news.sites, "the group keeps it")
     }
 
     func testEscapeClearsATypedWebsiteBeforeItCancels() throws {

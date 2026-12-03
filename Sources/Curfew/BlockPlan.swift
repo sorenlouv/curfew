@@ -1,16 +1,9 @@
+import Blocking
 import Foundation
 
-/// What a block started from Add block covers: the chosen groups, less the websites left out of them for
-/// this block alone, and the websites typed besides them. Groups are kept by reference, so a block uses
-/// each group as the Groups tab has it when the block starts.
-struct BlockPlan: Equatable {
-    /// The chosen groups.
-    var groupIDs: [UUID] = []
-    /// Websites of a chosen group that this block leaves out. The group itself keeps them.
-    var leftOut: [UUID: [String]] = [:]
-    /// Websites typed besides the groups, in the order they were added, each once.
-    var websites: [String] = []
-
+/// What a block or schedule covers: the chosen groups, less the websites left out of them, and the
+/// websites typed besides them. Groups are kept by reference, so each is used as the Groups tab has it.
+extension BlockPlan {
     func contains(_ group: SiteGroup) -> Bool { groupIDs.contains(group.id) }
 
     /// The chosen groups, in the order the Groups tab lists them.
@@ -89,4 +82,51 @@ struct BlockPlan: Equatable {
 
     /// What the next block starts from: the same groups and websites, with nothing left out.
     var remembered: BlockPlan { BlockPlan(groupIDs: groupIDs, websites: websites) }
+}
+
+extension BlockPlan {
+    /// The plan with what is being typed: new websites, or a change to one typed website. Nil while the
+    /// text holds something that isn't a website.
+    func applying(_ draft: SiteDraft?, groups: [SiteGroup]) -> BlockPlan? {
+        guard let draft else { return self }
+        let typed = splitSites(draft.text)
+        guard typed.rejected.isEmpty else { return nil }
+        var result = self
+        guard let original = draft.original, var index = result.websites.firstIndex(of: original) else {
+            result.add(websites: typed.names, groups: groups)
+            return result
+        }
+        // A change takes the place of its website. A name a chosen group has is put back in the group instead.
+        result.websites.remove(at: index)
+        for name in typed.names where !result.websites.contains(name) {
+            if result.group(having: name, in: groups) != nil {
+                result.add(websites: [name], groups: groups)
+            } else {
+                result.websites.insert(name, at: index)
+                index += 1
+            }
+        }
+        return result
+    }
+
+    /// A schedule's plan with its groups as they are now. A group that no longer exists leaves its
+    /// websites behind as typed ones, so the schedule still blocks them. A schedule saved before groups
+    /// were kept lists all of its websites as typed ones.
+    static func of(_ schedule: Schedule, in groups: [SiteGroup]) -> BlockPlan {
+        guard var plan = schedule.plan else { return BlockPlan(websites: schedule.sites) }
+        let known = Set(groups.map(\.id))
+        if plan.groupIDs.contains(where: { !known.contains($0) }) {
+            plan.groupIDs.removeAll { !known.contains($0) }
+            let covered = Set(plan.sites(in: groups))
+            for site in schedule.sites where !covered.contains(site) && !plan.websites.contains(site) { plan.websites.append(site) }
+        }
+        // Websites a group no longer has aren't left out of anything.
+        var leftOut: [UUID: [String]] = [:]
+        for group in plan.chosen(in: groups) {
+            let out = plan.leftOut(of: group).filter(group.sites.contains)
+            if !out.isEmpty { leftOut[group.id] = out }
+        }
+        plan.leftOut = leftOut
+        return plan
+    }
 }

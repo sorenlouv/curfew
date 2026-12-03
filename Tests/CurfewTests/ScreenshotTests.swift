@@ -137,6 +137,19 @@ final class ScreenshotTests: XCTestCase {
         try shoot("schedule-new", ScheduleEditor(schedule: Schedule(), creating: true), model(idle))
         try shoot("schedule-edit", ScheduleEditor(schedule: weekend, creating: false), model(idle))
         try shoot("schedule-edit-dark", dark: true, ScheduleEditor(schedule: work, creating: false), model(idle))
+        // Made from groups: Social, open with x.com left out, News, and a website typed besides them.
+        let made = GroupStore(storage: nil)
+        var madePlan = BlockPlan()
+        madePlan.toggle(made.groups[0])
+        madePlan.toggle(made.groups[1])
+        madePlan.leaveOut("x.com", of: made.groups[0])
+        madePlan.add(websites: ["youtube.com"], groups: made.groups)
+        let grouped = Schedule(name: "Evenings", sites: try Sites.normalize(madePlan.sites(in: made.groups)), weekdays: Set(2...6),
+                               start: 19 * 60, end: .localTime(22 * 60), plan: madePlan)
+        try shoot("schedule-edit-groups", groups: made,
+                  ScheduleEditor(schedule: grouped, creating: false, expanded: [made.groups[0].id]), model(idle))
+        try shoot("schedule-edit-groups-dark", dark: true, groups: made,
+                  ScheduleEditor(schedule: grouped, creating: false, expanded: [made.groups[0].id]), model(idle))
         try shoot("group-new", GroupEditor(group: SiteGroup(name: "", sites: []), isNew: true) {}, model(idle))
         try shoot("group-edit", groups: many, GroupEditor(group: many.groups[0], isNew: false) {}, model(idle))
         try shoot("groups", size: main, groups: many, Dashboard(section: .groups), model(idle))
@@ -224,7 +237,15 @@ final class ScreenshotTests: XCTestCase {
                  sheet(shoot(dark: true, adding, model(idle)), over: shoot(size: window, dark: true, titleBar: true, Dashboard(), model(idle))))
         try save("blocking", shoot(size: window, titleBar: true, Dashboard(), model(blocking)))
         try save("schedules", shoot(size: window, titleBar: true, Dashboard(section: .schedules), model(blocking)))
-        try save("schedule-editor", shoot(ScheduleEditor(schedule: work, creating: false), model(idle)))
+        // Deep work as it would be made now: Social and Video, and two websites typed besides them.
+        var deepWorkPlan = BlockPlan()
+        deepWorkPlan.toggle(groups.groups[0])
+        deepWorkPlan.toggle(groups.groups[2])
+        deepWorkPlan.add(websites: ["news.ycombinator.com", "linkedin.com"], groups: groups.groups)
+        var deepWork = work
+        deepWork.sites = try Sites.normalize(deepWorkPlan.sites(in: groups.groups))
+        deepWork.plan = deepWorkPlan
+        try save("schedule-editor", shoot(ScheduleEditor(schedule: deepWork, creating: false), model(idle)))
         try save("groups", shoot(size: window, titleBar: true, Dashboard(section: .groups), model(idle)))
     }
 

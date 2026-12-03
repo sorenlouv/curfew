@@ -197,7 +197,7 @@ struct NameField: View {
     }
 }
 
-/// The Groups tab: every group, to add, change and delete. Groups are chosen in Add block.
+/// The Groups tab: every group, to add, change and delete. Groups are chosen in Add block and in schedules.
 struct GroupsView: View {
     @EnvironmentObject private var groups: GroupStore
     @State private var editing: SiteGroup?
@@ -211,7 +211,7 @@ struct GroupsView: View {
                 .buttonStyle(PrimaryAction(fullWidth: true))
                 .keyboardShortcut("n", modifiers: .command).help("New group (⌘N)")
             if groups.groups.isEmpty {
-                Text("No groups yet. A group is a set of websites that you can choose together when you add a block.")
+                Text("No groups yet. A group is a set of websites that you can choose together for a block or a schedule.")
                     .font(.callout).foregroundStyle(.secondary).card()
             } else {
                 VStack(spacing: 0) {
@@ -264,6 +264,7 @@ struct GroupRow: View {
 
 struct GroupEditor: View {
     @EnvironmentObject private var groups: GroupStore
+    @EnvironmentObject private var model: AppModel
     @State private var name: String
     @State private var sites: [String]
     /// A website being typed into the table. It is saved with the rest, so nothing typed is lost.
@@ -279,6 +280,11 @@ struct GroupEditor: View {
         dismiss = done
         _name = State(initialValue: group.name)
         _sites = State(initialValue: group.sites)
+    }
+
+    /// The schedules made with this group, which follow its changes.
+    private var usedBy: [String] {
+        (model.state?.schedules ?? []).filter { $0.plan?.groupIDs.contains(group.id) == true }.map(\.name)
     }
 
     private var prepared: SiteGroup? {
@@ -298,6 +304,10 @@ struct GroupEditor: View {
                     }, delete: { confirmDelete = true }, cancel: dismiss) {
             Field("Name") { NameField(prompt: "For example Video", text: $name) }
             Field("Websites") { SiteTable(sites: $sites, draft: $siteDraft) }
+            if !usedBy.isEmpty {
+                Text("Used by \(usedBy.formatted(.list(type: .and))). Changes apply from the next block.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
         .alert("Delete \(group.name)?", isPresented: $confirmDelete) {
             Button("Delete group", role: .destructive) {
@@ -305,6 +315,6 @@ struct GroupEditor: View {
                 dismiss()
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Blocks and schedules that already use these websites are not affected.") }
+        } message: { Text("Schedules that have this group keep its websites, and running blocks are not affected.") }
     }
 }

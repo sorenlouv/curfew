@@ -1,11 +1,17 @@
 import Blocking
 import SwiftUI
 
+/// New schedule and Edit schedule. The websites are chosen as in Add block: groups by chip, each shown as
+/// one row, and websites left out of a group stay out of this schedule only. The schedule follows later
+/// changes to its groups.
 struct ScheduleEditor: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var groups: GroupStore
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Schedule
-    @State private var sites: [String]
+    @State private var plan: BlockPlan
+    /// The groups shown open in the table.
+    @State private var expanded: Set<UUID>
     /// A website being typed into the table. It is saved with the rest, so nothing typed is lost.
     @State private var siteDraft: SiteDraft?
     @State private var endMinute: Int
@@ -18,11 +24,13 @@ struct ScheduleEditor: View {
     private let creating: Bool
     private let saved: Schedule
 
-    init(schedule: Schedule, creating: Bool) {
+    /// Groups can be shown open, for pictures of the sheet.
+    init(schedule: Schedule, creating: Bool, expanded: Set<UUID> = []) {
         self.creating = creating
         saved = schedule
         _draft = State(initialValue: schedule)
-        _sites = State(initialValue: schedule.sites)
+        _plan = State(initialValue: schedule.plan ?? BlockPlan(websites: schedule.sites))
+        _expanded = State(initialValue: expanded)
         switch schedule.end {
         case .localTime(let end): _endMinute = State(initialValue: end)
         case .duration(let minutes): _endMinute = State(initialValue: (schedule.start + minutes) % 1440)
@@ -33,10 +41,11 @@ struct ScheduleEditor: View {
         var schedule = draft
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...80).contains(name.count), !schedule.weekdays.isEmpty,
-              let typed = siteDraft.map({ $0.applied(to: sites) }) ?? sites,
-              let parsed = try? Sites.normalize(typed) else { return nil }
+              let next = plan.applying(siteDraft, groups: groups.groups),
+              let parsed = try? Sites.normalize(next.sites(in: groups.groups)) else { return nil }
         schedule.name = name
         schedule.sites = parsed
+        schedule.plan = next
         // A schedule saved with a length keeps it until its time is changed here. The track then
         // shows exactly what is saved.
         if case .localTime = saved.end { schedule.end = .localTime(endMinute) }
@@ -52,7 +61,11 @@ struct ScheduleEditor: View {
                     save: { if let prepared { submit(.save(prepared)) } },
                     delete: { confirmDelete = true }) {
             Field("Name") { NameField(prompt: "For example Evenings", text: $draft.name) }
-            Field("Websites") { SiteTable(sites: $sites, draft: $siteDraft) }
+            Field(label: "Websites") {
+                WebsiteCount(count: (plan.applying(siteDraft, groups: groups.groups) ?? plan).sites(in: groups.groups).count)
+            } content: {
+                GroupedSites(plan: $plan, expanded: $expanded, draft: $siteDraft, subject: "schedule")
+            }
             Field(label: "Days") {
                 Text(draft.weekdays.isEmpty ? "Choose at least one day" : daysLabel(draft.weekdays))
                     .font(.callout).foregroundStyle(draft.weekdays.isEmpty ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
@@ -93,6 +106,8 @@ struct ScheduleEditor: View {
             Button("Delete schedule", role: .destructive) { submit(.delete(draft.id)) }
             Button("Cancel", role: .cancel) {}
         } message: { Text("A block that is already running keeps its end time.") }
+        // The groups as they are now. One that was deleted leaves its websites behind as typed ones.
+        .onAppear { plan = BlockPlan.of(saved, in: groups.groups) }
     }
 
     /// "3 hours". A saved length longer than a day is shown as it is until the time is changed.
@@ -124,5 +139,23 @@ struct DayChip: ButtonStyle {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(selected ? Palette.accent : Palette.line))
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Rectangle())
+    }
+}
+
+extension AppModel {
+    /// A schedule made from groups follows them. When a group changes or is deleted, each schedule that
+    /// has it is saved again with its websites as they are now. A block that is already running keeps
+    /// its own websites, so this never shortens or loosens one.
+    func follow(_ groups: [SiteGroup]) async {
+        for schedule in state?.schedules ?? [] where schedule.plan != nil {
+            let plan = BlockPlan.of(schedule, in: groups)
+            guard let sites = try? Sites.normalize(plan.sites(in: groups)),
+                  sites != schedule.sites || plan != schedule.plan else { continue }
+            var updated = schedule
+            updated.sites = sites
+            updated.plan = plan
+            while working { try? await Task.sleep(for: .milliseconds(100)) }
+            guard await send(.save(updated)) else { return }
+        }
     }
 }

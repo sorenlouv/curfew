@@ -67,10 +67,31 @@ public enum EndRule: Codable, Equatable {
     case localTime(Int)
 }
 
+/// The groups and websites a list of websites was made from, as the app keeps it: groups by
+/// reference, the websites left out of each group, and the websites typed besides them.
+public struct BlockPlan: Codable, Equatable {
+    /// The chosen groups.
+    public var groupIDs: [UUID]
+    /// Websites of a chosen group that are left out. The group itself keeps them.
+    public var leftOut: [UUID: [String]]
+    /// Websites typed besides the groups, in the order they were added, each once.
+    public var websites: [String]
+
+    public init(groupIDs: [UUID] = [], leftOut: [UUID: [String]] = [:], websites: [String] = []) {
+        self.groupIDs = groupIDs
+        self.leftOut = leftOut
+        self.websites = websites
+    }
+}
+
 public struct Schedule: Codable, Equatable, Identifiable {
     public var id: UUID
     public var name: String
+    /// What the schedule blocks.
     public var sites: [String]
+    /// The groups and websites `sites` was made from. Only the app reads it, to show the schedule as it
+    /// was made and to follow changes to its groups. Nil for a schedule saved before groups were kept.
+    public var plan: BlockPlan?
     public var weekdays: Set<Int>       // Calendar's Sunday = 1 ... Saturday = 7.
     public var start: Int               // Minute of the local day.
     public var end: EndRule
@@ -79,10 +100,11 @@ public struct Schedule: Codable, Equatable, Identifiable {
 
     public init(id: UUID = UUID(), name: String = "", sites: [String] = [],
                 weekdays: Set<Int> = Set(1...7), start: Int = 23 * 60, end: EndRule = .localTime(7 * 60),
-                paused: Bool = false, effectiveFrom: Date = .distantPast) {
+                paused: Bool = false, effectiveFrom: Date = .distantPast, plan: BlockPlan? = nil) {
         self.id = id
         self.name = name
         self.sites = sites
+        self.plan = plan
         self.weekdays = weekdays
         self.start = start
         self.end = end
@@ -104,6 +126,9 @@ public struct Schedule: Codable, Equatable, Identifiable {
             guard (0..<1440).contains(minute) else { throw InputError("Choose a valid end time.") }
         }
         copy.sites = try Sites.normalize(sites)
+        if let plan, plan.groupIDs.count > 256 || plan.websites.count > 256 || plan.leftOut.values.joined().count > 4096 {
+            throw InputError("The schedule has too many groups or websites.")
+        }
         return copy
     }
 

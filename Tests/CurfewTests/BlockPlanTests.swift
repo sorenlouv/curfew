@@ -1,4 +1,5 @@
 import XCTest
+@testable import Blocking
 @testable import Curfew
 
 final class BlockPlanTests: XCTestCase {
@@ -71,6 +72,42 @@ final class BlockPlanTests: XCTestCase {
         XCTAssertEqual(plan.name(in: groups), ["Social", "3 websites"].formatted(.list(type: .and)))
         plan.remove(website: "instagram.com")
         XCTAssertEqual(plan.name(in: groups), ["Social", "facebook.com", "linkedin.com"].formatted(.list(type: .and)))
+    }
+
+    func testATypedWebsiteIsChangedInPlace() throws {
+        var plan = BlockPlan()
+        plan.toggle(social)
+        plan.leaveOut("x.com", of: social)
+        plan.add(websites: ["facebook.com", "linkedin.com"], groups: groups)
+        let changed = try XCTUnwrap(plan.applying(SiteDraft(original: "facebook.com", text: "instagram.com"), groups: groups))
+        XCTAssertEqual(changed.websites, ["instagram.com", "linkedin.com"])
+        // A change to a website a chosen group has puts it back in the group.
+        let back = try XCTUnwrap(plan.applying(SiteDraft(original: "facebook.com", text: "x.com"), groups: groups))
+        XCTAssertEqual(back.websites, ["linkedin.com"])
+        XCTAssertEqual(back.leftOut, [:])
+        XCTAssertNil(plan.applying(SiteDraft(original: "facebook.com", text: "nope"), groups: groups))
+        XCTAssertEqual(plan.applying(SiteDraft(text: "bsky.app"), groups: groups)?.websites, ["facebook.com", "linkedin.com", "bsky.app"])
+    }
+
+    /// A schedule is shown with its groups as they are now. A deleted group leaves its websites behind
+    /// as typed ones, so the schedule still blocks them.
+    func testAScheduleIsShownWithItsGroupsAsTheyAreNow() {
+        var plan = BlockPlan()
+        plan.toggle(social)
+        plan.toggle(news)
+        plan.leaveOut("bbc.com", of: news)
+        plan.leaveOut("x.com", of: social)
+        plan.add(websites: ["facebook.com"], groups: groups)
+        let schedule = Schedule(name: "Evenings", sites: ["cnn.com", "dr.dk", "facebook.com", "reddit.com"], plan: plan)
+        XCTAssertEqual(BlockPlan.of(schedule, in: groups), plan)
+
+        let shrunk = SiteGroup(id: news.id, name: "News", sites: ["cnn.com", "dr.dk"])
+        XCTAssertEqual(BlockPlan.of(schedule, in: [social, shrunk]).leftOut, [social.id: ["x.com"]], "bbc.com is no longer in News")
+
+        let left = BlockPlan.of(schedule, in: [news])
+        XCTAssertEqual(left.groupIDs, [news.id])
+        XCTAssertEqual(left.websites, ["facebook.com", "reddit.com"], "Social was deleted, and reddit.com stays")
+        XCTAssertEqual(BlockPlan.of(Schedule(name: "Old", sites: ["a.test", "b.test"]), in: groups), BlockPlan(websites: ["a.test", "b.test"]))
     }
 
     func testWhatIsRememberedLeavesNothingOut() {

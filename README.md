@@ -2,7 +2,8 @@
 
 <p align="center">
   <b>Block distracting websites.</b><br>
-  A modern, native take on <a href="https://selfcontrolapp.com">SelfControl</a>.
+  A modern, native take on <a href="https://selfcontrolapp.com">SelfControl</a>.<br><br>
+  <a href="https://github.com/sorenlouv/curfew/releases/latest/download/Curfew.pkg">Download</a> the latest version<br>
 </p>
 
 <p align="center">

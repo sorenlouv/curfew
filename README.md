@@ -28,7 +28,7 @@ Block websites automatically: you can set up a schedule, so specific websites wi
 
 ### Keyboard
 
-Everything works without a mouse. **⌘1**, **⌘2** and **⌘3** switch between Active, Schedules and Groups, **⌘N** adds a block, schedule or group, and **Esc** closes a sheet. **⌘/** lists every shortcut.
+Everything works without a mouse. **⌘1**, **⌘2** and **⌘3** switch between Active, Schedules and Groups, **⌘N** adds a block, schedule or group, and **Esc** closes a sheet. Hold **⌘** to see the shortcuts on the buttons, and **⌘/** lists every shortcut.
 
 ## Install
 

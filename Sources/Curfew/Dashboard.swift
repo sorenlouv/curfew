@@ -56,6 +56,7 @@ struct Dashboard: View {
             }
         }
         .frame(minWidth: 440, minHeight: 560)
+        .showsShortcutHintsWhileCommandIsHeld()
         .background(Palette.paper)
         .foregroundStyle(Palette.ink)
         .tint(Palette.accent)
@@ -71,7 +72,8 @@ struct Dashboard: View {
     }
 }
 
-/// The top-level pages. The selection slides between them. ⌘1, ⌘2 and ⌘3 switch pages from the keyboard.
+/// The top-level pages. The selection slides between them. ⌘1, ⌘2 and ⌘3 switch pages from the keyboard,
+/// and holding ⌘ shows them in place of the names.
 struct SectionSwitcher: View {
     @Binding var selection: AppSection
     @Namespace private var namespace
@@ -80,7 +82,7 @@ struct SectionSwitcher: View {
         HStack(spacing: 0) {
             ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { index, section in
                 Button { selection = section } label: {
-                    Text(section.rawValue)
+                    Text(section.rawValue).shortcutHint()
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(section == selection ? AnyShapeStyle(Palette.ink) : AnyShapeStyle(.secondary))
                         .frame(width: 104, height: 26)
@@ -94,7 +96,7 @@ struct SectionSwitcher: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                .shortcut(KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command))
                 .help("\(section.rawValue) (⌘\(index + 1))")
                 .accessibilityAddTraits(section == selection ? .isSelected : [])
             }
@@ -130,7 +132,7 @@ struct HelperUnavailable: View {
             Text("Blocking runs in a background helper. Install Curfew with its installer package, then try again.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Try again") { Task { await model.refresh() } }.buttonStyle(PrimaryAction())
-                .keyboardShortcut(.defaultAction).padding(.top, 8)
+                .shortcut(.defaultAction).padding(.top, 8)
             Text(detail).font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 8)
         }

@@ -19,7 +19,8 @@ let shortcutSections = [
     ShortcutSection(title: "Pages", shortcuts: [
         Shortcut(keys: ["⌘1", "⌘2", "⌘3"], action: "Active, Schedules and Groups"),
         Shortcut(keys: ["⌘N"], action: "Add block, New schedule or New group"),
-        Shortcut(keys: ["⌘/"], action: "Keyboard shortcuts")
+        Shortcut(keys: ["⌘/"], action: "Keyboard shortcuts"),
+        Shortcut(keys: ["⌘"], action: "Hold to show the shortcuts on the buttons")
     ]),
     ShortcutSection(title: "Moving around", shortcuts: [
         Shortcut(keys: ["Tab", "⇧Tab"], action: "Next or previous field or list"),

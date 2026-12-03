@@ -164,6 +164,15 @@ final class ScreenshotTests: XCTestCase {
         many.choose(many.groups.map(\.name))
         try shoot("add-block-six-groups", groups: many, AddBlock(plan: many.plan), model(idle))
         try shoot("add-block-none-chosen", groups: unselected, AddBlock(plan: unselected.plan), model(idle))
+        // While ⌘ is held: wide buttons keep their label, and narrow ones show the shortcut in its place.
+        try shoot("hints", size: main, Dashboard().environment(\.shortcutHintsShown, true), model(one))
+        try shoot("hints-dark", size: main, dark: true, Dashboard().environment(\.shortcutHintsShown, true), model(one))
+        try shoot("hints-group-edit", groups: many,
+                  GroupEditor(group: many.groups[0], isNew: false) {}.environment(\.shortcutHintsShown, true), model(idle))
+        try shoot("hints-group-edit-dark", dark: true, groups: many,
+                  GroupEditor(group: many.groups[0], isNew: false) {}.environment(\.shortcutHintsShown, true), model(idle))
+        try shoot("hints-helper-unavailable", size: main, Dashboard().environment(\.shortcutHintsShown, true),
+                  model(nil, warning: "The helper did not answer."))
         try shoot("keyboard-shortcuts", KeyboardShortcuts(), model(idle))
         try shoot("keyboard-shortcuts-dark", dark: true, KeyboardShortcuts(), model(idle))
         try shoot("helper-unavailable", size: main, Dashboard(),

@@ -101,7 +101,7 @@ struct ActiveBlocks: View {
             Text("Blocking now").pageTitle()
             Button(action: compose) { Label("Add block", systemImage: "plus") }
                 .buttonStyle(PrimaryAction(fullWidth: true))
-                .keyboardShortcut("n", modifiers: .command).help("Add block (⌘N)")
+                .shortcut(KeyboardShortcut("n", modifiers: .command)).help("Add block (⌘N)")
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let soon = blocksStartingSoon(schedules, at: context.date)
                 VStack(alignment: .leading, spacing: 20) {

@@ -49,15 +49,18 @@ extension View {
     }
 }
 
-/// The single call to action of a page or sheet.
+/// The single call to action of a page or sheet. Its shortcut shows while ⌘ is held: at the trailing
+/// edge of a wide button, and in place of the label of a narrow one.
 struct PrimaryAction: ButtonStyle {
     var fullWidth = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .shortcutHint(inPlace: !fullWidth)
             .font(.system(size: fullWidth ? 15 : 13, weight: .semibold))
             .padding(.horizontal, 16).frame(height: fullWidth ? 44 : 32)
             .frame(maxWidth: fullWidth ? .infinity : nil)
+            .shortcutHint(atTrailingEdge: fullWidth)
             .foregroundStyle(Palette.onAccent)
             .background(Palette.accent, in: RoundedRectangle(cornerRadius: fullWidth ? 12 : 8, style: .continuous))
             .opacity(enabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
@@ -72,9 +75,11 @@ struct SecondaryAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .shortcutHint(inPlace: !fullWidth)
             .font(.system(size: fullWidth ? 15 : 13, weight: .medium))
             .padding(.horizontal, 16).frame(height: fullWidth ? 44 : 32)
             .frame(maxWidth: fullWidth ? .infinity : nil)
+            .shortcutHint(atTrailingEdge: fullWidth)
             .foregroundStyle(Palette.ink)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: fullWidth ? 12 : 8, style: .continuous))
             .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)

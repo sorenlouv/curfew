@@ -147,14 +147,15 @@ struct EditorSheet<Content: View>: View {
                 }
                 Spacer()
                 Button("Cancel") { (cancel ?? { dismiss() })() }.buttonStyle(SecondaryAction())
-                    .keyboardShortcut(claimed.contains(.escape) ? nil : .cancelAction)
+                    .shortcut(claimed.contains(.escape) ? nil : .cancelAction)
                 Button(saveTitle, action: save).buttonStyle(PrimaryAction())
-                    .keyboardShortcut(!returnSaves || claimed.contains(.returnKey) ? nil : .defaultAction).disabled(!canSave)
+                    .shortcut(!returnSaves || claimed.contains(.returnKey) ? nil : .defaultAction).disabled(!canSave)
             }
             .padding(.top, 4)
         }
         .padding(24).frame(width: 440)
         .background(Palette.paper).foregroundStyle(Palette.ink).tint(Palette.accent)
+        .showsShortcutHintsWhileCommandIsHeld()
         .onPreferenceChange(ClaimedKeysPreference.self) { claimed = $0 }
     }
 }
@@ -209,7 +210,7 @@ struct GroupsView: View {
             Text("Website groups").pageTitle()
             Button { editing = SiteGroup(name: "", sites: []) } label: { Label("New group", systemImage: "plus") }
                 .buttonStyle(PrimaryAction(fullWidth: true))
-                .keyboardShortcut("n", modifiers: .command).help("New group (⌘N)")
+                .shortcut(KeyboardShortcut("n", modifiers: .command)).help("New group (⌘N)")
             if groups.groups.isEmpty {
                 Text("No groups yet. A group is a set of websites that you can choose together for a block or a schedule.")
                     .font(.callout).foregroundStyle(.secondary).card()

@@ -219,14 +219,16 @@ final class KeyboardTests: XCTestCase {
         let keyboard = try open(ActiveBlocks(sessions: [many]) { composed += 1 }.padding(24), SentCommands().model())
         let height = { keyboard.window.contentView?.fittingSize.height ?? 0 }
         let collapsed = height()
-        // Clicks down the middle of the page until one lands on the block.
-        let top = try XCTUnwrap(keyboard.window.contentView).bounds.height
-        for y in stride(from: top - 40, to: top - 160, by: -5) where height() == collapsed {
-            click(keyboard.window, at: CGPoint(x: 200, y: y))
+        // Clicks up the middle of the page, from below the list, until one lands on the block.
+        // The button that blocks more websites sits above the list, so these clicks never reach it.
+        var spot = CGPoint.zero
+        for y in stride(from: 30, to: 160, by: 5) where height() == collapsed {
+            spot = CGPoint(x: 200, y: y)
+            click(keyboard.window, at: spot)
         }
         XCTAssertGreaterThan(height(), collapsed, "a click shows every website")
         let expanded = height()
-        click(keyboard.window, at: CGPoint(x: 200, y: top - 100))
+        click(keyboard.window, at: spot)
         XCTAssertLessThan(height(), expanded, "and another click hides them")
         XCTAssertEqual(composed, 0)
     }

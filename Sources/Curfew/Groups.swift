@@ -232,6 +232,9 @@ struct GroupsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text("Website groups").pageTitle()
+            Button { editing = SiteGroup(name: "", sites: []) } label: { Label("New group", systemImage: "plus") }
+                .buttonStyle(PrimaryAction(fullWidth: true))
+                .keyboardShortcut("n", modifiers: .command).help("New group (⌘N)")
             if groups.groups.isEmpty {
                 Text("No groups yet. A group is a set of websites that you can choose together in the Now tab.")
                     .font(.callout).foregroundStyle(.secondary).card()
@@ -247,9 +250,6 @@ struct GroupsView: View {
                 // Tab to the list, choose a group with the arrow keys and press Return or Space to change it.
                 .choiceGroup(groups.groups.map(\.id), current: $current, activate: edit, submit: { current.map(edit) })
             }
-            Button { editing = SiteGroup(name: "", sites: []) } label: { Label("New group", systemImage: "plus") }
-                .buttonStyle(PrimaryAction(fullWidth: true))
-                .keyboardShortcut("n", modifiers: .command).help("New group (⌘N)")
         }
         .sheet(item: $editing) { group in
             GroupEditor(group: group, isNew: !groups.groups.contains { $0.id == group.id }) { editing = nil }

@@ -10,6 +10,9 @@ struct SchedulesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text("Schedules").pageTitle()
+            Button { editing = Schedule() } label: { Label("New schedule", systemImage: "plus") }
+                .buttonStyle(PrimaryAction(fullWidth: true)).disabled(model.state == nil)
+                .keyboardShortcut("n", modifiers: .command).help("New schedule (⌘N)")
             if let state = model.state {
                 if state.schedules.isEmpty {
                     Text("No schedules yet. A schedule blocks a set of websites at the same time every week.")
@@ -31,9 +34,6 @@ struct SchedulesView: View {
                     }
                 }
             }
-            Button { editing = Schedule() } label: { Label("New schedule", systemImage: "plus") }
-                .buttonStyle(PrimaryAction(fullWidth: true)).disabled(model.state == nil)
-                .keyboardShortcut("n", modifiers: .command).help("New schedule (⌘N)")
         }
         .sheet(item: $editing) { schedule in
             ScheduleEditor(schedule: schedule, creating: model.state?.schedules.contains { $0.id == schedule.id } != true)

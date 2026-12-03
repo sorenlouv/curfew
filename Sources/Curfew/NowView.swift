@@ -266,6 +266,8 @@ struct ActiveBlocks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text("Blocking now").pageTitle()
+            Button(action: compose) { Label("Block more websites", systemImage: "plus") }
+                .buttonStyle(PrimaryAction(fullWidth: true)).keyboardShortcut(.defaultAction)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 VStack(spacing: 0) {
                     ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
@@ -281,8 +283,6 @@ struct ActiveBlocks: View {
                 // Tab to the list, choose a block with the arrow keys and press Space to show all its websites.
                 .choiceGroup(expandable, current: $current, activate: toggle, submit: compose)
             }
-            Button("Block more websites", action: compose).buttonStyle(SecondaryAction(fullWidth: true))
-                .keyboardShortcut(.defaultAction)
         }
         // The helper is polled every few seconds. Ask again the moment the next block is due to end.
         .task(id: sessions.first?.expiry) {

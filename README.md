@@ -10,7 +10,7 @@
   <img src="docs/images/hero.png" alt="Add block in light and dark mode: the Social and Video groups are chosen, Social is open with twitter.com left out of this block, and a duration of 1 hour 30 minutes" width="860">
 </p>
 
-Blocked websites won't be accessible, even if you quit Curfew or restart your Mac. There's no way to end a block early.
+Blocked websites won't be accessible, even if you quit Curfew, uninstall it or restart your computer.
 
 ## Features
 

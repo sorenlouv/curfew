@@ -266,7 +266,7 @@ struct ActiveBlocks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text("Blocking now").pageTitle()
-            Button(action: compose) { Label("Block more websites", systemImage: "plus") }
+            Button(action: compose) { Label("Add block", systemImage: "plus") }
                 .buttonStyle(PrimaryAction(fullWidth: true)).keyboardShortcut(.defaultAction)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 VStack(spacing: 0) {

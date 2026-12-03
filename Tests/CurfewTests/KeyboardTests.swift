@@ -208,7 +208,7 @@ final class KeyboardTests: XCTestCase {
         keyboard.settle(0.4)
         XCTAssertEqual(height(), collapsed, "and Space again hides them")
         keyboard.press(.returnKey)
-        XCTAssertEqual(composed, 1, "Return still blocks more websites")
+        XCTAssertEqual(composed, 1, "Return still presses Add block")
     }
 
     func testClickingABlockShowsEveryWebsite() throws {
@@ -220,7 +220,7 @@ final class KeyboardTests: XCTestCase {
         let height = { keyboard.window.contentView?.fittingSize.height ?? 0 }
         let collapsed = height()
         // Clicks up the middle of the page, from below the list, until one lands on the block.
-        // The button that blocks more websites sits above the list, so these clicks never reach it.
+        // The Add block button sits above the list, so these clicks never reach it.
         var spot = CGPoint.zero
         for y in stride(from: 30, to: 160, by: 5) where height() == collapsed {
             spot = CGPoint(x: 200, y: y)

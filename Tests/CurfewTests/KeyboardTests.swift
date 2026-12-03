@@ -213,6 +213,22 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(sent.extended?.id, social.id, "the second block is the one opened")
     }
 
+    /// The blocks that start soon are only to look at, so the arrow keys move between running blocks alone.
+    func testTheArrowKeysPassOverBlocksThatStartSoon() throws {
+        let now = Date()
+        let news = Session(id: UUID(), scheduleID: nil, name: "News", sites: ["dr.dk"], start: now, expiry: now.addingTimeInterval(1800))
+        let soon = localCalendar().dateComponents([.hour, .minute], from: now.addingTimeInterval(20 * 60))
+        let evening = Schedule(name: "Evening", sites: ["netflix.com"], start: soon.hour! * 60 + soon.minute!, end: .duration(60))
+        let sent = SentCommands()
+        let keyboard = try open(ActiveBlocks(sessions: [news], schedules: [evening]) {}.padding(24), sent.model())
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inSwiftUIControl, "Tab goes to the running blocks")
+        keyboard.press(.down)
+        keyboard.press(.returnKey)
+        keyboard.settle(0.5)
+        XCTAssertNotNil(keyboard.window.attachedSheet, "Down stays on the running block, which Return opens")
+    }
+
     func testClickingABlockOpensIt() throws {
         let now = Date()
         let block = Session(id: UUID(), scheduleID: nil, name: "Social", sites: ["reddit.com"], start: now, expiry: now.addingTimeInterval(3600))

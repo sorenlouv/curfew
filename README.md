@@ -21,7 +21,7 @@ Click a running block to add websites to it or make it longer. A block never get
 
 ### Scheduled blocking
 
-Block websites automatically: you can set up a schedule, so specific websites will be inaccessible at specific times during the week.
+Block websites automatically: you can set up a schedule, so specific websites will be inaccessible at specific times during the week. While a block is on, the Now tab also lists the schedules that start blocking within the hour.
 
 <p align="center">
   <img src="docs/images/schedules.png" alt="The Schedules tab with a nightly Social schedule that is blocking, a weekday Deep work schedule and a paused Weekend mornings schedule" width="420">

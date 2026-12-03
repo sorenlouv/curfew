@@ -99,6 +99,21 @@ final class ScreenshotTests: XCTestCase {
                     began: 600, ends: now.addingTimeInterval(50 * 60)),
             session("Block Now", ["a-very-long-website-name-for-reading-at-length.example.org", "example.com"], began: 300, ends: now.addingTimeInterval(20 * 60))
         ])
+        // Two schedules start within the hour, and one after it, which Blocking soon leaves out.
+        func starting(in minutes: Double) -> Int {
+            let time = calendar.dateComponents([.hour, .minute], from: now.addingTimeInterval(minutes * 60))
+            return time.hour! * 60 + time.minute!
+        }
+        let evening = Schedule(name: "Evening", sites: ["netflix.com", "twitch.tv", "youtube.com", "primevideo.com", "disneyplus.com"],
+                               start: starting(in: 13), end: .duration(150))
+        let gaming = Schedule(name: "Gaming", sites: ["steampowered.com"], start: starting(in: 48), end: .localTime(starting(in: 108)))
+        let later = Schedule(name: "Later", sites: ["example.org"], start: starting(in: 90), end: .duration(30))
+        let soon = try state([social, work, weekend, evening, gaming, later], [
+            session("News", Sites.news, began: 600, ends: now.addingTimeInterval(23 * 60)),
+            session("Social", Sites.social, schedule: social, began: 3600, ends: tomorrow)
+        ])
+        try shoot("blocking-soon", size: main, Dashboard(), model(soon))
+        try shoot("blocking-soon-dark", size: main, dark: true, Dashboard(), model(soon))
         try shoot("blocking-many-websites", size: main, Dashboard(), model(crowded))
         try shoot("blocking-many-websites-dark", size: main, dark: true, Dashboard(), model(crowded))
         try shoot("block-more", size: main, Dashboard(composing: true), model(busy))

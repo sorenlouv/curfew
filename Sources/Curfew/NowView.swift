@@ -13,7 +13,7 @@ struct NowView: View {
         let active = !sessions.isEmpty && !composing
         ZStack(alignment: .top) {
             if active {
-                ActiveBlocks(sessions: sessions) { composing = true }
+                ActiveBlocks(sessions: sessions, schedules: model.state?.schedules ?? []) { composing = true }
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             } else {
                 StartBlock(activeCount: sessions.count, showActive: { composing = false }, openSchedules: openSchedules)
@@ -252,9 +252,11 @@ struct NextSchedule: View {
     }
 }
 
+/// Blocking now: the running blocks, and below them the blocks schedules start within the hour.
 struct ActiveBlocks: View {
     @EnvironmentObject private var model: AppModel
     let sessions: [Session]
+    var schedules: [Schedule] = []
     let compose: () -> Void
     /// The block whose sheet is open.
     @State private var editing: Session?
@@ -269,17 +271,32 @@ struct ActiveBlocks: View {
                 // Return opens the block the arrow keys are on, and otherwise presses Add block.
                 .keyboardShortcut(current == nil ? .defaultAction : nil)
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                VStack(spacing: 0) {
-                    ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
-                        if index > 0 { Divider().overlay(Palette.line).padding(.leading, 70).padding(.trailing, 16) }
-                        SessionRow(session: session, now: context.date, current: current == session.id) { editing = session }
+                let soon = blocksStartingSoon(schedules, at: context.date)
+                VStack(alignment: .leading, spacing: 20) {
+                    list {
+                        ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
+                            if index > 0 { divider }
+                            SessionRow(session: session, now: context.date, current: current == session.id) { editing = session }
+                        }
+                    }
+                    // Tab to the list, choose a block with the arrow keys and press Return or Space to open it.
+                    .choiceGroup(sessions.map(\.id), current: $current, activate: open, submit: { current.map(open) })
+                    // Only to look at: a block that hasn't started can't be opened, and its schedule is changed in Schedules.
+                    if !soon.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Blocking soon").sectionLabel().foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                            list {
+                                ForEach(Array(soon.enumerated()), id: \.element.id) { index, block in
+                                    if index > 0 { divider }
+                                    UpcomingRow(block: block, now: context.date)
+                                }
+                            }
+                        }
+                        .transition(.opacity)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                // Tab to the list, choose a block with the arrow keys and press Return or Space to open it.
-                .choiceGroup(sessions.map(\.id), current: $current, activate: open, submit: { current.map(open) })
+                // Blocks come and go from Blocking soon with the same motion as from Blocking now.
+                .animation(.smooth(duration: 0.3), value: soon.map(\.id))
             }
         }
         .sheet(item: $editing) { BlockEditor(session: $0) }
@@ -287,15 +304,88 @@ struct ActiveBlocks: View {
         .onChange(of: sessions.map(\.id)) { _, ids in
             if let editing, !ids.contains(editing.id) { self.editing = nil }
         }
-        // The helper is polled every few seconds. Ask again the moment the next block is due to end.
-        .task(id: sessions.first?.expiry) {
-            guard let expiry = sessions.first?.expiry else { return }
-            try? await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow) + 0.3))
+        // The helper is polled every few seconds. Ask again the moment the next block is due to end, or a
+        // schedule is due to start one, so a block that starts shows in Blocking now as it leaves Blocking soon.
+        .task(id: nextChange) {
+            guard let nextChange else { return }
+            try? await Task.sleep(for: .seconds(max(0, nextChange.timeIntervalSinceNow) + 0.3))
             if !Task.isCancelled { await model.refresh() }
         }
     }
 
+    /// When the next block ends or the next scheduled one starts.
+    private var nextChange: Date? {
+        let now = Date()
+        return (sessions.map(\.expiry) + schedules.compactMap { $0.nextStart(after: now, calendar: localCalendar()) }).min()
+    }
+
+    private func list(@ViewBuilder rows: () -> some View) -> some View {
+        VStack(spacing: 0, content: rows)
+            .frame(maxWidth: .infinity)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var divider: some View { Divider().overlay(Palette.line).padding(.leading, 70).padding(.trailing, 16) }
+
     private func open(_ id: UUID) { editing = sessions.first { $0.id == id } }
+}
+
+/// How far ahead Blocking soon looks.
+let soonHorizon: TimeInterval = 3600
+
+/// The next block of a schedule.
+struct UpcomingBlock: Identifiable, Equatable {
+    let schedule: Schedule
+    let start: Date
+    var id: UUID { schedule.id }
+}
+
+/// The blocks that schedules start within the hour after `now`, soonest first. A paused schedule starts none.
+func blocksStartingSoon(_ schedules: [Schedule], at now: Date, calendar: Calendar = localCalendar()) -> [UpcomingBlock] {
+    schedules
+        .compactMap { schedule in schedule.nextStart(after: now, calendar: calendar).map { UpcomingBlock(schedule: schedule, start: $0) } }
+        .filter { $0.start.timeIntervalSince(now) <= soonHorizon }
+        .sorted { ($0.start, $0.schedule.name) < ($1.start, $1.schedule.name) }
+}
+
+/// A block a schedule starts within the hour: how soon, and the hours the schedule blocks. It is laid
+/// out like a running block, with an empty ring, and takes no clicks.
+struct UpcomingRow: View {
+    let block: UpcomingBlock
+    let now: Date
+
+    /// Rounded up, as the time left of a block is, so the last minute reads "In 1 min" until seconds take over.
+    private var startsIn: String {
+        let seconds = Int(max(0, block.start.timeIntervalSince(now)).rounded(.up))
+        return seconds < 60 ? "In \(seconds) s" : "In \((seconds + 59) / 60) min"
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ZStack {
+                Circle().stroke(Palette.line, lineWidth: 4)
+                Image(systemName: "clock").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+            }
+            .frame(width: 40, height: 40)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(block.schedule.name).rowTitle().lineLimit(1)
+                SiteSummary(sites: block.schedule.sites, linked: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(startsIn).rowTitle().monospacedDigit()
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(.snappy(duration: 0.25), value: startsIn)
+                Text(windowLabel(block.schedule)).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .fixedSize()
+        }
+        .padding(16)
+        .help(block.schedule.sites.joined(separator: ", "))
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// A running block. A click opens it, to add websites or make it longer.
@@ -374,6 +464,8 @@ struct SessionRow: View {
 /// "reddit.com, x.com and 8 more". The block's sheet lists every one.
 struct SiteSummary: View {
     let sites: [String]
+    /// The count is coloured like a link where a click on the row opens the block.
+    var linked = true
 
     var body: some View {
         Group {
@@ -403,6 +495,9 @@ struct SiteSummary: View {
         return hidden == 0 ? shown : Text("\(shown) \(more(hidden))")
     }
 
-    /// Coloured like a link, since a click on the row opens the block with every website.
-    private func more(_ count: Int) -> Text { Text("and \(count) more").foregroundStyle(Palette.accent) }
+    /// Coloured like a link where a click on the row opens the block with every website.
+    private func more(_ count: Int) -> Text {
+        let text = Text("and \(count) more")
+        return linked ? text.foregroundStyle(Palette.accent) : text
+    }
 }

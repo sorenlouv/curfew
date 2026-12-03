@@ -347,7 +347,11 @@ struct SessionRow: View {
                         .animation(.linear(duration: 1), value: fraction)
                     Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(Palette.accent)
                 }
-                .frame(width: 40, height: 40).accessibilityHidden(true)
+                .frame(width: 40, height: 40)
+                // The ring moves as one piece when a row above it expands. Without the group, the arc's
+                // one-second animation would also carry its move, and it would trail behind the rest.
+                .geometryGroup()
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.name == "Block Now" ? "Block" : session.name).rowTitle().lineLimit(1)
                     SiteSummary(sites: mainSites(session.sites), expanded: expanded)

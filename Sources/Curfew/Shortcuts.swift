@@ -86,6 +86,8 @@ struct ShortcutRow: View {
                 Text(shortcut.action)
                 if let detail = shortcut.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
+            // The window takes the list's own height, so a long action wraps instead of being cut off.
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.callout)

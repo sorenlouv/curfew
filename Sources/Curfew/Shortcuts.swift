@@ -19,7 +19,7 @@ let shortcutSections = [
     ShortcutSection(title: "Pages", shortcuts: [
         Shortcut(keys: ["⌘1", "⌘2", "⌘3"], action: "Active, Schedules and Groups"),
         Shortcut(keys: ["⌘N"], action: "Add block, New schedule or New group"),
-        Shortcut(keys: ["⌘?"], action: "Keyboard shortcuts")
+        Shortcut(keys: ["⌘/"], action: "Keyboard shortcuts")
     ]),
     ShortcutSection(title: "Moving around", shortcuts: [
         Shortcut(keys: ["Tab", "⇧Tab"], action: "Next or previous field or list"),
@@ -37,7 +37,7 @@ let shortcutSections = [
     ])
 ]
 
-/// Every keyboard shortcut, in a window of its own, so ⌘? opens it from anywhere, a sheet included.
+/// Every keyboard shortcut, in a window of its own, so ⌘/ opens it from anywhere, a sheet included.
 /// Escape closes it, as it closes a sheet.
 struct KeyboardShortcuts: View {
     static let windowID = "shortcuts"

@@ -34,14 +34,14 @@ struct CurfewApp: App {
     }
 }
 
-/// Curfew has no help book. In its place the Help menu opens the keyboard shortcuts, with ⌘?.
+/// Curfew has no help book. In its place the Help menu opens the keyboard shortcuts, with ⌘/.
 struct HelpCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts") { openWindow(id: KeyboardShortcuts.windowID) }
-                .keyboardShortcut("?", modifiers: .command)
+                .keyboardShortcut("/", modifiers: .command)
         }
     }
 }

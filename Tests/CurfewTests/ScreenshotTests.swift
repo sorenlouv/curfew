@@ -164,6 +164,8 @@ final class ScreenshotTests: XCTestCase {
         many.choose(many.groups.map(\.name))
         try shoot("add-block-six-groups", groups: many, AddBlock(plan: many.plan), model(idle))
         try shoot("add-block-none-chosen", groups: unselected, AddBlock(plan: unselected.plan), model(idle))
+        try shoot("keyboard-shortcuts", KeyboardShortcuts(), model(idle))
+        try shoot("keyboard-shortcuts-dark", dark: true, KeyboardShortcuts(), model(idle))
         try shoot("helper-unavailable", size: main, Dashboard(),
                   model(nil, warning: "The helper did not answer. Couldn’t communicate with a helper application."))
     }

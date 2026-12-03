@@ -247,7 +247,7 @@ struct PlanTable: View {
                                        guard draft?.original == nil else { return }
                                        draft = text.isEmpty ? nil : SiteDraft(text: text)
                                    }),
-                     placeholder: "Add website…", focusRequest: fieldRequest, inline: true,
+                     placeholder: "Add website…", focusRequest: fieldRequest, inline: true, claimed: claimed,
                      submit: { addTyped() },
                      cancel: {
                          if draft?.original == nil { draft = nil }
@@ -274,7 +274,7 @@ struct PlanTable: View {
     /// The field in place of a typed website that is being changed.
     private var rowEditor: some View {
         RowField(text: Binding(get: { draft?.text ?? "" }, set: { draft?.text = $0 }),
-                 placeholder: "Website, such as reddit.com", focusRequest: 0, inline: false,
+                 placeholder: "Website, such as reddit.com", focusRequest: 0, inline: false, claimed: claimed,
                  submit: { commitChange(keepFocus: true) },
                  cancel: {
                      draft = nil

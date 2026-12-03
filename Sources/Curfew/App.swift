@@ -23,6 +23,25 @@ struct CurfewApp: App {
                     NSApp.orderFrontStandardAboutPanel(options: aboutPanelOptions(Bundle.main.infoDictionary))
                 }
             }
+            HelpCommands()
+        }
+
+        Window("Keyboard Shortcuts", id: KeyboardShortcuts.windowID) {
+            KeyboardShortcuts()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+    }
+}
+
+/// Curfew has no help book. In its place the Help menu opens the keyboard shortcuts, with ⌘?.
+struct HelpCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .help) {
+            Button("Keyboard Shortcuts") { openWindow(id: KeyboardShortcuts.windowID) }
+                .keyboardShortcut("?", modifiers: .command)
         }
     }
 }

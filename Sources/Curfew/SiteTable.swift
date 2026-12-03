@@ -130,7 +130,7 @@ struct SiteTable: View {
                                        guard draft?.original == nil else { return }
                                        draft = text.isEmpty ? nil : SiteDraft(text: text)
                                    }),
-                     placeholder: "Add website…", focusRequest: fieldRequest, inline: true,
+                     placeholder: "Add website…", focusRequest: fieldRequest, inline: true, claimed: claimed,
                      submit: { addTyped() },
                      cancel: {
                          if draft?.original == nil { draft = nil }
@@ -157,7 +157,7 @@ struct SiteTable: View {
     /// The field in place of a website that is being changed.
     private var rowEditor: some View {
         RowField(text: Binding(get: { draft?.text ?? "" }, set: { draft?.text = $0 }),
-                 placeholder: "Website, such as reddit.com", focusRequest: 0, inline: false,
+                 placeholder: "Website, such as reddit.com", focusRequest: 0, inline: false, claimed: claimed,
                  submit: { commitChange(keepFocus: true) },
                  cancel: {
                      draft = nil
@@ -232,7 +232,8 @@ struct SiteTable: View {
 }
 
 /// A text field for websites. It is AppKit's own field so that Return and Escape reach the table as
-/// commands. SwiftUI's TextField never passes Escape on while it is being edited.
+/// commands. Return and Escape that the table doesn't claim go on to the sheet, so Escape in the empty
+/// field cancels and Return saves.
 struct RowField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
@@ -240,6 +241,8 @@ struct RowField: NSViewRepresentable {
     /// The field below the table: borderless, and it waits to be clicked or tabbed to. A row being
     /// changed has a field of its own, which takes the focus as soon as it appears.
     let inline: Bool
+    /// The keys the table keeps for itself. The others go to the sheet's shortcuts.
+    let claimed: ClaimedKeys
     let submit: () -> Void
     let cancel: () -> Void
     /// Focus moved elsewhere, with a click or Tab.
@@ -297,14 +300,24 @@ struct RowField: NSViewRepresentable {
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
+                if !parent.claimed.contains(.returnKey), passOn(from: control) { return true }
                 parent.submit()
                 return true
             case #selector(NSResponder.cancelOperation(_:)):
+                if !parent.claimed.contains(.escape), passOn(from: control) { return true }
                 parent.cancel()
                 return true
             default:
                 return false
             }
+        }
+
+        /// Offers the key to the window's shortcuts, such as the sheet's Cancel and its primary action.
+        /// AppKit gives Return and Escape to the field being edited first, and only a key that no view
+        /// handles reaches the shortcuts.
+        private func passOn(from control: NSControl) -> Bool {
+            guard let event = NSApp.currentEvent, event.type == .keyDown, let window = control.window else { return false }
+            return window.performKeyEquivalent(with: event)
         }
 
         func controlTextDidEndEditing(_ notification: Notification) {

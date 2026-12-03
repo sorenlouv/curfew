@@ -85,7 +85,9 @@ struct BlockEditor: View {
                     // The sheet opens ready to type a website.
                     .onAppear { DispatchQueue.main.async { fieldFocused = true } }
                     .padding(.horizontal, 10).frame(height: 32).field()
-                    .onSubmit { if addTyped() { fieldFocused = true } }
+                    // Return adds what was typed, and in the empty field makes the change. A field with
+                    // onSubmit keeps Return from the sheet's own shortcut.
+                    .onSubmit { if typing.isEmpty { save() } else if addTyped() { fieldFocused = true } }
                     // A comma ends a website, as in Add block.
                     .onChange(of: typing) { _, text in if text.contains(",") { addTyped() } }
                 Group {

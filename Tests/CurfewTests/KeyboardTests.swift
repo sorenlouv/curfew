@@ -151,6 +151,17 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(closed, 1, "a second Escape cancels")
     }
 
+    /// Escape cancels from the name, which has the focus when the sheet opens, even with a name typed.
+    func testEscapeInTheNameCancels() throws {
+        var closed = 0
+        let keyboard = try open(GroupEditor(group: SiteGroup(name: "", sites: []), isNew: true) { closed += 1 },
+                                SentCommands().model(), groups: GroupStore(storage: nil))
+        XCTAssertEqual(keyboard.fieldName, "For example Video")
+        keyboard.type("Video")
+        keyboard.press(.escape)
+        XCTAssertEqual(closed, 1)
+    }
+
     func testANewGroupFromTheKeyboard() throws {
         let groups = GroupStore(storage: nil)
         let keyboard = try open(GroupEditor(group: SiteGroup(name: "", sites: []), isNew: true) {}, SentCommands().model(), groups: groups)
@@ -293,6 +304,18 @@ final class KeyboardTests: XCTestCase {
         XCTAssertNotNil((sheet.firstResponder as? NSTextView)?.delegate as? NSTextField, "the sheet opens ready to type a website")
     }
 
+    /// Escape closes Add block while nothing is typed, as Cancel does.
+    func testEscapeClosesAddBlock() throws {
+        let keyboard = try open(ActiveView {}.padding(24), SentCommands().model())
+        keyboard.press(.command("n"))
+        keyboard.settle(0.5)
+        let sheet = try XCTUnwrap(keyboard.window.attachedSheet, "⌘N opens Add block")
+        keyboard.focus(on: sheet)
+        keyboard.press(.escape, in: sheet)
+        keyboard.settle(0.5)
+        XCTAssertNil(keyboard.window.attachedSheet, "Escape closes it")
+    }
+
     /// ⌘N presses Add block. Return opens the block the arrow keys choose.
     func testABlockOpensFromTheKeyboard() throws {
         let now = Date()
@@ -319,6 +342,26 @@ final class KeyboardTests: XCTestCase {
         keyboard.press(.returnKey, in: sheet)
         keyboard.settle(0.5)
         XCTAssertEqual(sent.extended?.id, social.id, "the second block is the one opened")
+    }
+
+    /// Escape closes a running block's sheet, which opens ready to type a website.
+    func testEscapeClosesABlock() throws {
+        let now = Date()
+        let news = Session(id: UUID(), scheduleID: nil, name: "News", sites: ["dr.dk"], start: now, expiry: now.addingTimeInterval(1800))
+        let sent = SentCommands()
+        let keyboard = try open(ActiveBlocks(sessions: [news]) {}.padding(24), sent.model())
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inSwiftUIControl, "Tab goes to the blocks")
+        keyboard.press(.down)
+        keyboard.press(.returnKey)
+        keyboard.settle(0.5)
+        let sheet = try XCTUnwrap(keyboard.window.attachedSheet, "Return opens the block")
+        keyboard.focus(on: sheet)
+        XCTAssertNotNil((sheet.firstResponder as? NSTextView)?.delegate as? NSTextField, "the sheet opens ready to type a website")
+        keyboard.press(.escape, in: sheet)
+        keyboard.settle(0.5)
+        XCTAssertNil(keyboard.window.attachedSheet, "Escape closes it")
+        XCTAssertTrue(sent.commands.isEmpty)
     }
 
     /// The blocks that start soon are only to look at, so the arrow keys move between running blocks alone.
@@ -421,6 +464,14 @@ final class KeyboardTests: XCTestCase {
         keyboard.press(.command("n"))
         keyboard.settle(0.5)
         XCTAssertNotNil(keyboard.window.attachedSheet)
+    }
+
+    /// The keyboard shortcuts close with Escape, as a sheet does.
+    func testEscapeClosesTheKeyboardShortcuts() throws {
+        var closed = 0
+        let keyboard = try open(KeyboardShortcuts { closed += 1 }, SentCommands().model())
+        keyboard.press(.escape)
+        XCTAssertEqual(closed, 1)
     }
 
     private func click(_ window: NSWindow, at location: CGPoint) {

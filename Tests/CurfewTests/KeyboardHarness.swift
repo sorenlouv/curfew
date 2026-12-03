@@ -21,8 +21,9 @@ final class TestApplication: NSApplication {
     static func start() -> NSApplication { TestApplication.shared }
 }
 
-/// A view in an off-screen window that takes key presses the way the application delivers them:
-/// shortcuts get each key first, and only a key that none claims reaches the focused view.
+/// A view in an off-screen window that takes key presses the way the application delivers them: a
+/// key with ⌘ goes to the shortcuts first, and any other key, Return and Escape included, goes to the
+/// focused view first. The window offers a key the view doesn't handle to the shortcuts after that.
 @MainActor
 final class KeyboardWindow {
     private final class Window: NSWindow {
@@ -91,7 +92,7 @@ final class KeyboardWindow {
                 // Taken from the application's queue, so it is the current event while it is handled, as on screen.
                 NSApp.postEvent(made, atStart: true)
                 let event = NSApp.nextEvent(matching: type == .keyDown ? .keyDown : .keyUp, until: .distantPast, inMode: .default, dequeue: true) ?? made
-                if type == .keyDown, window.performKeyEquivalent(with: event) { continue }
+                if type == .keyDown, flags.contains(.command), window.performKeyEquivalent(with: event) { continue }
                 window.sendEvent(event)
             }
             settle()

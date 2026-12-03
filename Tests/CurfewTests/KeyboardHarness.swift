@@ -79,7 +79,9 @@ final class KeyboardWindow {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
-    func press(_ key: Key, times: Int = 1) {
+    /// Presses a key in the window, or in `target`, such as a sheet the window opened.
+    func press(_ key: Key, times: Int = 1, in target: NSWindow? = nil) {
+        let window = target ?? window
         let (characters, code, flags) = key.event
         for _ in 0..<times {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -96,7 +98,8 @@ final class KeyboardWindow {
         }
     }
 
-    func type(_ text: String) {
+    func type(_ text: String, in target: NSWindow? = nil) {
+        let window = target ?? window
         for character in text {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -107,6 +110,13 @@ final class KeyboardWindow {
             settle(0.03)
         }
         settle()
+    }
+
+    /// Makes a sheet the window opened the key window, so keys typed into it reach its fields.
+    func focus(on sheet: NSWindow) {
+        (NSApp as? TestApplication)?.keyboardWindow = sheet
+        sheet.makeKey()
+        settle(0.3)
     }
 
     /// The window as it looks now.
@@ -156,6 +166,11 @@ final class SentCommands {
 
     var saved: Schedule? {
         for command in commands.reversed() { if case .save(let schedule) = command { return schedule } }
+        return nil
+    }
+
+    var extended: (id: UUID, sites: [String], until: Date)? {
+        for command in commands.reversed() { if case let .extend(id, sites, until) = command { return (id, sites, until) } }
         return nil
     }
 

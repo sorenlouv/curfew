@@ -17,6 +17,8 @@ Blocked websites won't be accessible, even if you quit Curfew or restart your Ma
 
 Pick the websites you want to block, choose a duration, and press **Block**.
 
+Click a running block to add websites to it or make it longer. A block never gets shorter and never loses a website.
+
 ### Scheduled blocking
 
 Block websites automatically: you can set up a schedule, so specific websites will be inaccessible at specific times during the week.
@@ -33,7 +35,7 @@ Everything above works without a mouse:
 - **⌘1**, **⌘2** and **⌘3** switch between Now, Schedules and Groups. **⌘N** makes a new schedule or group.
 - **Tab** moves between fields. In a row of choices, such as the days of a schedule or the groups, the arrow keys move and **Space** chooses.
 - In a list of websites, press **Return** to change the selected one and **Delete** to remove it.
-- **Return** saves a schedule or group, and on the duration starts a block. **Escape** cancels.
+- **Return** saves a schedule or group, and on the duration starts a block. In the list of running blocks, it opens the one the arrow keys are on. **Escape** cancels.
 
 ## Install
 

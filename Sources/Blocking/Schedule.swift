@@ -155,8 +155,11 @@ public struct Schedule: Codable, Equatable, Identifiable {
     }
 }
 
+/// The longest block, in minutes: 7 days.
+public let maxDuration = 10080
+
 public func validateDuration(_ minutes: Int) throws {
-    guard (1...10080).contains(minutes) else { throw InputError("Choose a duration between 1 minute and 7 days.") }
+    guard (1...maxDuration).contains(minutes) else { throw InputError("Choose a duration between 1 minute and 7 days.") }
 }
 
 public func localCalendar() -> Calendar {

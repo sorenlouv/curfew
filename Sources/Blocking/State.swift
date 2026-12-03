@@ -4,14 +4,19 @@ public struct Session: Identifiable, Codable, Equatable {
     public let id: UUID
     public let scheduleID: UUID?
     public let name: String
-    public let sites: [String]
+    /// Only ever grows while the block runs.
+    public internal(set) var sites: [String]
     public let start: Date
-    public let expiry: Date
+    /// Only ever moves later while the block runs.
+    public internal(set) var expiry: Date
 }
 
 public enum Command: Codable {
     case status
     case start(id: UUID, name: String? = nil, sites: [String], minutes: Int)
+    /// Adds websites to a running block and moves its end to `until`. A block never loses a website
+    /// and never ends earlier, so the request is the same when it is repeated.
+    case extend(id: UUID, sites: [String], until: Date)
     case save(Schedule)
     case pause(UUID, Bool)
     case delete(UUID)
@@ -61,6 +66,14 @@ public struct BlockState: Codable, Equatable {
             let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             sessions.append(Session(id: id, scheduleID: nil, name: (1...80).contains(name.count) ? name : "Block Now", sites: sites,
                                     start: now, expiry: now.addingTimeInterval(Double(minutes) * 60)))
+        case let .extend(id, sites, until):
+            guard let index = sessions.firstIndex(where: { $0.id == id }) else { throw InputError("This block has ended.") }
+            guard until <= now.addingTimeInterval(Double(maxDuration) * 60) else {
+                throw InputError("A block can end at most 7 days from now.")
+            }
+            let added = sites.isEmpty ? [] : Sites.expanded(try Sites.normalize(sites))
+            sessions[index].sites = Set(sessions[index].sites).union(added).sorted()
+            sessions[index].expiry = max(sessions[index].expiry, until)
         case .save(let input):
             var schedule = try input.validated()
             schedule.effectiveFrom = now

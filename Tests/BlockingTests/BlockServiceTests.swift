@@ -112,6 +112,51 @@ final class BlockServiceTests: XCTestCase {
         XCTAssertTrue(try submit().schedules.isEmpty)
     }
 
+    /// A running block gains websites and ends later, never the other way, and a repeated request changes nothing.
+    func testExtendingABlockOnlyAddsWebsitesAndTime() throws {
+        let id = UUID()
+        let started = try XCTUnwrap(try submit(.start(id: id, sites: ["reddit.com"], minutes: 30)).sessions.single)
+        let later = started.expiry.addingTimeInterval(1800)
+        let extended = try XCTUnwrap(try submit(.extend(id: id, sites: ["Facebook.com", "www.reddit.com"], until: later)).sessions.single)
+        XCTAssertEqual(extended.expiry, later)
+        XCTAssertEqual(extended.start, started.start)
+        XCTAssertEqual(Set(extended.sites), Set(Sites.expanded(["reddit.com", "facebook.com"])))
+        try assertHosts(Set(extended.sites))
+        XCTAssertEqual(try submit(.extend(id: id, sites: ["facebook.com"], until: later)).sessions.single, extended, "a repeated request")
+        XCTAssertEqual(try submit(.extend(id: id, sites: [], until: started.expiry)).sessions.single, extended, "an earlier end is ignored")
+        for refused in [Command.extend(id: id, sites: ["not a website"], until: later),
+                        .extend(id: id, sites: [], until: now.addingTimeInterval(7 * 86400 + 1)),
+                        .extend(id: UUID(), sites: ["x.com"], until: later)] {
+            let reply = service.run(refused)
+            XCTAssertNotNil(reply.error)
+            XCTAssertEqual(reply.state?.sessions.single, extended)
+        }
+        restart()
+        XCTAssertEqual(try submit().sessions.single, extended)
+        time("2026-12-01T23:49:59+01:00")
+        XCTAssertNotNil(try submit().sessions.first { $0.id == id })
+        time("2026-12-01T23:50:00+01:00")
+        XCTAssertNil(try submit().sessions.first { $0.id == id })
+        XCTAssertEqual(service.run(.extend(id: id, sites: [], until: now.addingTimeInterval(60))).error, "This block has ended.")
+    }
+
+    /// A scheduled block that is extended runs past its window, once, and the schedule itself is unchanged.
+    func testExtendingAScheduledBlockOutlastsItsWindow() throws {
+        time("2026-12-01T23:05:00+01:00")
+        let initial = try submit()
+        let session = try XCTUnwrap(initial.sessions.single)
+        let later = session.expiry.addingTimeInterval(3600)
+        try submit(.extend(id: session.id, sites: ["dr.dk"], until: later))
+        time("2026-12-02T07:30:00+01:00")
+        let state = try submit()
+        XCTAssertEqual(state.sessions.single?.id, session.id, "no second block for the same window")
+        XCTAssertEqual(state.schedules, initial.schedules)
+        try assertHosts(Set(Sites.expanded(Sites.social + ["dr.dk"])))
+        time("2026-12-02T08:00:00+01:00")
+        XCTAssertTrue(try submit().sessions.isEmpty)
+        XCTAssertEqual(try String(contentsOf: hosts), original)
+    }
+
     func testSharedHostSurvivesFirstExpiry() throws {
         try submit(.start(id: UUID(), sites: ["dr.dk", "reddit.com"], minutes: 30))
         time("2026-12-01T23:00:00+01:00")
@@ -331,9 +376,12 @@ final class BlockServiceTests: XCTestCase {
         XCTAssertEqual(stops.last, 1440)
         XCTAssertEqual(stops, stops.sorted())
         // Four hours sits just past the middle of the track.
-        XCTAssertEqual(DurationScale.anchors.map(DurationScale.index), [2, 11, 23, 43])
+        XCTAssertEqual(DurationScale.anchors.map { DurationScale.index(of: $0) }, [2, 11, 23, 43])
         XCTAssertEqual(DurationScale.minutes[DurationScale.index(of: 1)], 5)
         XCTAssertEqual(DurationScale.minutes[DurationScale.index(of: 100)], 105)
+        // Extending starts at nothing, then follows the same stops.
+        XCTAssertEqual(Array(DurationScale.extensions.prefix(3)), [0, 5, 10])
+        XCTAssertEqual(DurationScale.anchors.map { DurationScale.index(of: $0, in: DurationScale.extensions) }, [3, 12, 24, 44])
     }
 }
 

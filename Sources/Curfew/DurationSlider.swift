@@ -26,12 +26,15 @@ struct DurationReadout: View {
 /// the scale, and clicking one jumps to it.
 struct DurationSlider: View {
     @Binding var minutes: Int
+    /// The durations the knob can rest on, from the left end of the track.
+    var stops = DurationScale.minutes
+    var label = "Duration"
     /// Return on the focused slider: the form's action, such as starting the block.
     var submit: (() -> Void)?
     @FocusState private var focused: Bool
     private let knob: CGFloat = 22
-    private let last = DurationScale.minutes.count - 1
-    private var index: Int { DurationScale.index(of: minutes) }
+    private var last: Int { stops.count - 1 }
+    private var index: Int { DurationScale.index(of: minutes, in: stops) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -41,7 +44,7 @@ struct DurationSlider: View {
                     Capsule().fill(Palette.line).frame(height: 6)
                     Capsule().fill(Palette.accent).frame(width: position(index, span) + knob / 2, height: 6)
                     ForEach(DurationScale.anchors, id: \.self) { anchor in
-                        let stop = DurationScale.index(of: anchor)
+                        let stop = DurationScale.index(of: anchor, in: stops)
                         Circle().fill(stop < index ? Palette.onAccent.opacity(0.75) : Palette.ink.opacity(0.3))
                             .frame(width: 3, height: 3)
                             .offset(x: position(stop, span) + knob / 2 - 1.5)
@@ -66,7 +69,7 @@ struct DurationSlider: View {
                 let span = max(1, proxy.size.width - knob)
                 ZStack(alignment: .topLeading) {
                     ForEach(DurationScale.anchors, id: \.self) { anchor in
-                        let stop = DurationScale.index(of: anchor)
+                        let stop = DurationScale.index(of: anchor, in: stops)
                         Button { minutes = anchor } label: {
                             Text(anchor < 60 ? "\(anchor) min" : "\(anchor / 60) h")
                                 .font(.system(size: 11, weight: minutes == anchor ? .semibold : .regular))
@@ -97,7 +100,7 @@ struct DurationSlider: View {
             return .handled
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Duration")
+        .accessibilityLabel(label)
         .accessibilityValue(durationText(minutes))
         .accessibilityAdjustableAction { direction in
             _ = select(index + (direction == .increment ? 1 : -1))
@@ -110,7 +113,7 @@ struct DurationSlider: View {
 
     @discardableResult
     private func select(_ stop: Int) -> KeyPress.Result {
-        let value = DurationScale.minutes[min(max(stop, 0), last)]
+        let value = stops[min(max(stop, 0), last)]
         if value != minutes { minutes = value }
         return .handled
     }

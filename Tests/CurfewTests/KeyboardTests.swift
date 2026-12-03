@@ -188,57 +188,90 @@ final class KeyboardTests: XCTestCase {
         XCTAssertNil(sent.started)
     }
 
-    /// A block whose websites don't fit on its line shows them all with Space, and hides them again.
-    func testEveryWebsiteOfABlockFromTheKeyboard() throws {
+    /// Return presses Add block until the arrow keys choose a block, which Return then opens.
+    func testABlockOpensFromTheKeyboard() throws {
         let now = Date()
         let news = Session(id: UUID(), scheduleID: nil, name: "News", sites: ["dr.dk"], start: now, expiry: now.addingTimeInterval(1800))
-        let many = Session(id: UUID(), scheduleID: nil, name: "Distractions", sites: (1...10).map { "website-\($0).com" },
-                           start: now, expiry: now.addingTimeInterval(3600))
+        let social = Session(id: UUID(), scheduleID: nil, name: "Social", sites: ["reddit.com"], start: now, expiry: now.addingTimeInterval(3600))
         var composed = 0
-        let keyboard = try open(ActiveBlocks(sessions: [news, many]) { composed += 1 }.padding(24), SentCommands().model())
-        let height = { keyboard.window.contentView?.fittingSize.height ?? 0 }
-        let collapsed = height()
-        keyboard.press(.tab)
-        XCTAssertTrue(keyboard.inSwiftUIControl, "Tab goes to the block whose websites don't fit")
-        keyboard.press(.space)
-        keyboard.settle(0.4)
-        XCTAssertGreaterThan(height(), collapsed, "Space shows every website")
-        if let path = ProcessInfo.processInfo.environment["EXPANDED_SNAPSHOT"] { keyboard.snapshot(path) }
-        keyboard.press(.space)
-        keyboard.settle(0.4)
-        XCTAssertEqual(height(), collapsed, "and Space again hides them")
+        let sent = SentCommands()
+        let keyboard = try open(ActiveBlocks(sessions: [news, social]) { composed += 1 }.padding(24), sent.model())
         keyboard.press(.returnKey)
-        XCTAssertEqual(composed, 1, "Return still presses Add block")
+        XCTAssertEqual(composed, 1, "Return presses Add block")
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inSwiftUIControl, "Tab goes to the blocks")
+        keyboard.press(.down)
+        keyboard.press(.returnKey)
+        keyboard.settle(0.5)
+        let sheet = try XCTUnwrap(keyboard.window.attachedSheet, "Return opens the chosen block")
+        XCTAssertEqual(composed, 1)
+        keyboard.focus(on: sheet)
+        keyboard.type("x.com", in: sheet)
+        keyboard.press(.returnKey, in: sheet)
+        keyboard.press(.returnKey, in: sheet)
+        keyboard.settle(0.5)
+        XCTAssertEqual(sent.extended?.id, social.id, "the second block is the one opened")
     }
 
-    func testClickingABlockShowsEveryWebsite() throws {
+    func testClickingABlockOpensIt() throws {
         let now = Date()
-        let many = Session(id: UUID(), scheduleID: nil, name: "Distractions", sites: (1...10).map { "website-\($0).com" },
-                           start: now, expiry: now.addingTimeInterval(3600))
+        let block = Session(id: UUID(), scheduleID: nil, name: "Social", sites: ["reddit.com"], start: now, expiry: now.addingTimeInterval(3600))
         var composed = 0
-        let keyboard = try open(ActiveBlocks(sessions: [many]) { composed += 1 }.padding(24), SentCommands().model())
-        let height = { keyboard.window.contentView?.fittingSize.height ?? 0 }
-        let collapsed = height()
+        let keyboard = try open(ActiveBlocks(sessions: [block]) { composed += 1 }.padding(24), SentCommands().model())
         // Clicks up the middle of the page, from below the list, until one lands on the block.
         // The Add block button sits above the list, so these clicks never reach it.
-        var spot = CGPoint.zero
-        for y in stride(from: 30, to: 160, by: 5) where height() == collapsed {
-            spot = CGPoint(x: 200, y: y)
-            click(keyboard.window, at: spot)
+        for y in stride(from: 30, to: 160, by: 5) where keyboard.window.attachedSheet == nil {
+            click(keyboard.window, at: CGPoint(x: 200, y: y))
         }
-        XCTAssertGreaterThan(height(), collapsed, "a click shows every website")
-        let expanded = height()
-        click(keyboard.window, at: spot)
-        XCTAssertLessThan(height(), expanded, "and another click hides them")
+        XCTAssertNotNil(keyboard.window.attachedSheet, "a click opens the block")
         XCTAssertEqual(composed, 0)
     }
 
-    func testBlocksWhoseWebsitesFitTakeNoTabStop() throws {
+    /// Websites are added and taken out again, and the block made longer, without the mouse. Its own
+    /// websites are left as they are.
+    func testExtendingABlockFromTheKeyboard() throws {
         let now = Date()
-        let news = Session(id: UUID(), scheduleID: nil, name: "News", sites: ["dr.dk", "bt.dk"], start: now, expiry: now.addingTimeInterval(1800))
-        let keyboard = try open(ActiveBlocks(sessions: [news]) {}.padding(24), SentCommands().model())
+        let block = Session(id: UUID(), scheduleID: nil, name: "Social", sites: Sites.expanded(["reddit.com"]),
+                            start: now, expiry: now.addingTimeInterval(1800))
+        let sent = SentCommands()
+        let keyboard = try open(BlockEditor(session: block), sent.model(BlockState()))
+        XCTAssertEqual(keyboard.fieldName, "Add website", "the sheet opens ready to type a website")
+        keyboard.type("facebook.com")
+        keyboard.press(.returnKey)
+        XCTAssertNil(sent.extended, "Return adds a typed website instead of extending")
+        keyboard.type("www.reddit.com, x.com")
+        keyboard.press(.returnKey)
+        keyboard.press(.backtab)
+        XCTAssertTrue(keyboard.inSwiftUIControl, "the websites being added are above the field")
+        keyboard.press(.right)
+        keyboard.press(.delete)
         keyboard.press(.tab)
-        XCTAssertFalse(keyboard.inSwiftUIControl, "there is nothing more to show")
+        XCTAssertEqual(keyboard.fieldName, "Add website")
+        keyboard.type("instagram.com")
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inSwiftUIControl, "the extension comes next")
+        keyboard.press(.right, times: 6)
+        keyboard.press(.returnKey)
+        keyboard.settle(0.5)
+        let extended = try XCTUnwrap(sent.extended, "Return on the slider makes the change")
+        XCTAssertEqual(extended.id, block.id)
+        XCTAssertEqual(extended.sites, ["facebook.com", "instagram.com"],
+                       "www.reddit.com is already blocked, x.com was taken out, and the website in the field is included")
+        XCTAssertEqual(extended.until, block.expiry.addingTimeInterval(30 * 60))
+    }
+
+    /// With nothing to add and no extension, there is nothing to send.
+    func testAnUnchangedBlockSendsNothing() throws {
+        let now = Date()
+        let block = Session(id: UUID(), scheduleID: nil, name: "Social", sites: Sites.expanded(["reddit.com"]),
+                            start: now, expiry: now.addingTimeInterval(1800))
+        let sent = SentCommands()
+        let keyboard = try open(BlockEditor(session: block), sent.model(BlockState()))
+        keyboard.type("reddit.com")
+        keyboard.press(.returnKey)
+        keyboard.press(.returnKey)
+        keyboard.settle(0.3)
+        XCTAssertTrue(sent.commands.isEmpty, "reddit.com is already blocked")
     }
 
     func testTheSchedulesListOpensAScheduleWithReturn() throws {

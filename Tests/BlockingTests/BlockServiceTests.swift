@@ -379,9 +379,11 @@ final class BlockServiceTests: XCTestCase {
         XCTAssertEqual(DurationScale.anchors.map { DurationScale.index(of: $0) }, [2, 11, 23, 43])
         XCTAssertEqual(DurationScale.minutes[DurationScale.index(of: 1)], 5)
         XCTAssertEqual(DurationScale.minutes[DurationScale.index(of: 100)], 105)
-        // Extending starts at nothing, then follows the same stops.
-        XCTAssertEqual(Array(DurationScale.extensions.prefix(3)), [0, 5, 10])
-        XCTAssertEqual(DurationScale.anchors.map { DurationScale.index(of: $0, in: DurationScale.extensions) }, [3, 12, 24, 44])
+        // The time a running block has left falls between stops.
+        XCTAssertEqual(DurationScale.position(of: 47.5), 8.5)
+        XCTAssertEqual(DurationScale.position(of: 60), 11)
+        XCTAssertEqual(DurationScale.position(of: 2), 0)
+        XCTAssertEqual(DurationScale.position(of: 3000), 43)
     }
 }
 

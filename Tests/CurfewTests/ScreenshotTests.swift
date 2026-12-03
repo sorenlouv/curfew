@@ -119,10 +119,11 @@ final class ScreenshotTests: XCTestCase {
         try shoot("block-more", size: main, Dashboard(composing: true), model(busy))
         let running = try XCTUnwrap(crowded.sessions.first)
         try shoot("block-extend", BlockEditor(session: running), model(crowded))
-        try shoot("block-extend-adding", BlockEditor(session: busy.sessions[2], adding: ["facebook.com", "instagram.com"], minutes: 90),
+        try shoot("block-extend-adding", BlockEditor(session: busy.sessions[1], adding: ["facebook.com", "instagram.com"], minutes: 240),
                   model(busy))
         try shoot("block-extend-adding-dark", dark: true,
                   BlockEditor(session: busy.sessions[0], adding: ["a-very-long-website-name-for-reading.example.com"], minutes: 30), model(busy))
+        try shoot("block-extend-long", BlockEditor(session: busy.sessions[2]), model(busy))
         try shoot("schedules", size: main, Dashboard(section: .schedules), model(busy))
         try shoot("schedules-dark", size: main, dark: true, Dashboard(section: .schedules), model(busy))
         try shoot("schedules-empty", size: main, Dashboard(section: .schedules), model(try state([])))

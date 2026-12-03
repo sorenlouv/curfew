@@ -3,7 +3,8 @@ import SwiftUI
 
 /// A running block, opened from its row in Now. A block is a commitment, so it can only grow: websites
 /// can be added and its end moved later. The websites it has carry a lock instead of a button that
-/// removes them, and the slider starts at no extension, for a change that only adds websites.
+/// removes them. The duration slider shows the time the block has left and can't go below it, so a
+/// longer block is chosen as the time it then has left, without adding anything up.
 struct BlockEditor: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -14,6 +15,7 @@ struct BlockEditor: View {
     @State private var typing = ""
     /// Why the field's text was refused, shown while the field still holds that text.
     @State private var problem: (text: String, message: String)?
+    /// The time left that was chosen, from now, on the slider's stops. 0 keeps the block's end.
     @State private var minutes = 0
     @State private var requestError: String?
     /// The added website the arrow keys are on.
@@ -33,12 +35,21 @@ struct BlockEditor: View {
     /// What the change adds: the websites listed and those still in the field, less those the block has.
     private var adding: [String] { new(in: added + splitSites(typing).names) }
 
-    private var until: Date { session.expiry.addingTimeInterval(Double(minutes) * 60) }
+    /// The minutes the block has left at a moment, without the change.
+    private func left(at now: Date) -> Double { max(0, session.expiry.timeIntervalSince(now)) / 60 }
 
-    private var canSave: Bool { (!adding.isEmpty || minutes > 0) && !model.working }
+    /// Whether a longer block was chosen. A stop must be at least a minute past the time left.
+    private func extending(at now: Date) -> Bool { minutes > 0 && Double(minutes) >= left(at: now) + 1 }
+
+    /// When the block ends with the change.
+    private func until(at now: Date) -> Date {
+        extending(at: now) ? now.addingTimeInterval(Double(minutes) * 60) : session.expiry
+    }
+
+    private var canSave: Bool { (!adding.isEmpty || extending(at: Date())) && !model.working }
 
     private var saveTitle: String {
-        switch (adding.isEmpty, minutes > 0) {
+        switch (adding.isEmpty, extending(at: Date())) {
         case (false, true): return "Add websites and extend"
         case (false, false): return adding.count == 1 ? "Add website" : "Add websites"
         default: return "Extend block"
@@ -49,11 +60,15 @@ struct BlockEditor: View {
         EditorSheet(title: session.name == "Block Now" ? "Block" : session.name, saveTitle: saveTitle,
                     canSave: canSave, error: requestError, save: save) {
             Field("Websites") { websites }
-            Field(label: "Extend by") { ends } content: {
-                VStack(alignment: .leading, spacing: 12) {
-                    DurationReadout(minutes: minutes)
-                    // Return on the slider makes the change, so the whole form can be filled in from the keyboard.
-                    DurationSlider(minutes: $minutes, stops: DurationScale.extensions, label: "Extend by", submit: save)
+            // The time left counts down while the sheet is open.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let left = left(at: context.date)
+                Field(label: "Time left") { ends(at: context.date) } content: {
+                    VStack(alignment: .leading, spacing: 12) {
+                        DurationReadout(minutes: extending(at: context.date) ? minutes : Int(left.rounded(.up)))
+                        // Return on the slider makes the change, so the whole form can be filled in from the keyboard.
+                        DurationSlider(minutes: $minutes, minimum: left, label: "Time left", submit: save)
+                    }
                 }
             }
         }
@@ -102,12 +117,11 @@ struct BlockEditor: View {
         }
     }
 
-    private var ends: some View {
-        TimelineView(.everyMinute) { context in
-            let sameDay = localCalendar().isDate(context.date, inSameDayAs: until)
-            Text(sameDay ? "Ends at \(clock(until))" : "Ends \(dayAndTime(until, from: context.date))")
-                .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-        }
+    private func ends(at now: Date) -> some View {
+        let until = until(at: now)
+        let sameDay = localCalendar().isDate(now, inSameDayAs: until)
+        return Text(sameDay ? "Ends at \(clock(until))" : "Ends \(dayAndTime(until, from: now))")
+            .font(.callout).monospacedDigit().foregroundStyle(.secondary)
     }
 
     /// The names the block doesn't have yet, each once. A name it covers, such as www.reddit.com
@@ -141,7 +155,7 @@ struct BlockEditor: View {
     private func save() {
         // A website still in the field is added first, so it is part of the change.
         guard canSave, addTyped() else { return }
-        let command = Command.extend(id: session.id, sites: added, until: until)
+        let command = Command.extend(id: session.id, sites: added, until: until(at: Date()))
         Task {
             if await model.send(command) { dismiss() }
             else { requestError = model.warning }

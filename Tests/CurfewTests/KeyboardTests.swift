@@ -244,11 +244,11 @@ final class KeyboardTests: XCTestCase {
     }
 
     /// Websites are added and taken out again, and the block made longer, without the mouse. Its own
-    /// websites are left as they are.
+    /// websites are left as they are, and the slider starts at the time it has left.
     func testExtendingABlockFromTheKeyboard() throws {
         let now = Date()
         let block = Session(id: UUID(), scheduleID: nil, name: "Social", sites: Sites.expanded(["reddit.com"]),
-                            start: now, expiry: now.addingTimeInterval(1800))
+                            start: now, expiry: now.addingTimeInterval(32 * 60))
         let sent = SentCommands()
         let keyboard = try open(BlockEditor(session: block), sent.model(BlockState()))
         XCTAssertEqual(keyboard.fieldName, "Add website", "the sheet opens ready to type a website")
@@ -265,7 +265,9 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(keyboard.fieldName, "Add website")
         keyboard.type("instagram.com")
         keyboard.press(.tab)
-        XCTAssertTrue(keyboard.inSwiftUIControl, "the extension comes next")
+        XCTAssertTrue(keyboard.inSwiftUIControl, "the time left comes next")
+        keyboard.press(.left, times: 2)
+        // From the 32 minutes left: 35, 40, 45, 50, 55 and 60 minutes.
         keyboard.press(.right, times: 6)
         keyboard.press(.returnKey)
         keyboard.settle(0.5)
@@ -273,21 +275,25 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(extended.id, block.id)
         XCTAssertEqual(extended.sites, ["facebook.com", "instagram.com"],
                        "www.reddit.com is already blocked, x.com was taken out, and the website in the field is included")
-        XCTAssertEqual(extended.until, block.expiry.addingTimeInterval(30 * 60))
+        XCTAssertEqual(extended.until.timeIntervalSinceNow, 60 * 60, accuracy: 10, "the block then has an hour left")
     }
 
-    /// With nothing to add and no extension, there is nothing to send.
+    /// With nothing to add and the time left as it was, there is nothing to send. The slider doesn't go below the time left.
     func testAnUnchangedBlockSendsNothing() throws {
         let now = Date()
         let block = Session(id: UUID(), scheduleID: nil, name: "Social", sites: Sites.expanded(["reddit.com"]),
-                            start: now, expiry: now.addingTimeInterval(1800))
+                            start: now, expiry: now.addingTimeInterval(90 * 60))
         let sent = SentCommands()
         let keyboard = try open(BlockEditor(session: block), sent.model(BlockState()))
         keyboard.type("reddit.com")
         keyboard.press(.returnKey)
         keyboard.press(.returnKey)
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inSwiftUIControl)
+        keyboard.press(.left, times: 3)
+        keyboard.press(.returnKey)
         keyboard.settle(0.3)
-        XCTAssertTrue(sent.commands.isEmpty, "reddit.com is already blocked")
+        XCTAssertTrue(sent.commands.isEmpty, "reddit.com is already blocked, and 90 minutes is the least the block can have left")
     }
 
     func testTheSchedulesListOpensAScheduleWithReturn() throws {

@@ -10,11 +10,9 @@ enum AppSection: String, CaseIterable {
 struct Dashboard: View {
     @EnvironmentObject private var model: AppModel
     @State private var section: AppSection
-    @State private var composing: Bool
 
-    init(section: AppSection = .now, composing: Bool = false) {
+    init(section: AppSection = .now) {
         _section = State(initialValue: section)
-        _composing = State(initialValue: composing)
     }
 
     var body: some View {
@@ -35,7 +33,7 @@ struct Dashboard: View {
                         ZStack(alignment: .top) {
                             switch section {
                             case .now:
-                                NowView(composing: $composing) { section = .schedules }.transition(.opacity)
+                                NowView { section = .schedules }.transition(.opacity)
                             case .schedules:
                                 SchedulesView().transition(.opacity)
                             case .groups:

@@ -1,168 +1,150 @@
 import XCTest
+@testable import Blocking
 @testable import Curfew
 
 extension GroupStore {
-    /// Chooses exactly the named groups. The websites of the others leave the list.
+    /// Chooses exactly the named groups for the next block.
     func choose(_ names: [String]) {
-        for group in groups where isChosen(group) && !names.contains(group.name) { toggle(group) }
-        for group in groups where names.contains(group.name) && !isChosen(group) { toggle(group) }
+        var next = plan
+        for group in groups where next.contains(group) != names.contains(group.name) { next.toggle(group) }
+        remember(next)
     }
+
+    /// Adds typed websites to the next block.
+    func add(websites names: [String]) {
+        var next = plan
+        next.add(websites: names, groups: groups)
+        remember(next)
+    }
+
+    /// The names of the groups the next block starts with.
+    var chosenNames: [String] { plan.chosen(in: groups).map(\.name) }
 }
 
 final class GroupStoreTests: XCTestCase {
     private let social = ["reddit.com", "x.com", "twitter.com"]
 
-    /// The table in Block now hands back the whole list after each change.
-    @MainActor
-    func testTheTableReplacesTheList() throws {
+    private func withStorage(_ test: (UserDefaults) throws -> Void) throws {
         let suite = "CurfewTests.\(UUID().uuidString)"
         let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { storage.removePersistentDomain(forName: suite) }
-
-        let store = GroupStore(storage: storage)
-        store.replace(websites: ["x.com", "facebook.com", "x.com"])
-        XCTAssertEqual(store.websites, ["x.com", "facebook.com"], "a website is listed once")
-        XCTAssertEqual(store.selected.map(\.name), [], "Social is missing reddit.com and twitter.com")
-        XCTAssertEqual(GroupStore(storage: storage).websites, ["x.com", "facebook.com"], "the list is remembered")
-        store.replace(websites: [])
-        XCTAssertEqual(GroupStore(storage: storage).websites, [])
+        try test(storage)
     }
 
     @MainActor
-    func testChoosingAGroupAddsItsWebsitesAsOrdinaryEntries() throws {
-        let suite = "CurfewTests.\(UUID().uuidString)"
-        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { storage.removePersistentDomain(forName: suite) }
+    func testAFreshInstallStartsFromTheFirstGroup() throws {
+        try withStorage { storage in
+            let store = GroupStore(storage: storage)
+            XCTAssertEqual(store.chosenNames, ["Social"])
+            XCTAssertEqual(store.plan.websites, [])
+            XCTAssertEqual(store.plan.sites(in: store.groups), social)
+            XCTAssertEqual(storage.stringArray(forKey: "blockGroups"), [store.groups[0].id.uuidString])
+        }
+    }
 
-        let store = GroupStore(storage: storage)
-        XCTAssertEqual(store.selected.map(\.name), ["Social"], "a fresh install starts from the first group")
-        XCTAssertEqual(store.websites, social)
-        let news = try XCTUnwrap(store.groups.last)
-        store.toggle(news)
-        XCTAssertEqual(store.selected.map(\.name), ["Social", "News"])
-        XCTAssertEqual(store.websites, social + news.sites)
+    /// A block remembers its groups and typed websites for the next one, but not what it left out.
+    @MainActor
+    func testTheLastBlockIsRememberedWithNothingLeftOut() throws {
+        try withStorage { storage in
+            let store = GroupStore(storage: storage)
+            let news = store.groups[1]
+            var plan = store.plan
+            plan.toggle(news)
+            plan.leaveOut(news.sites[0], of: news)
+            plan.add(websites: ["facebook.com"], groups: store.groups)
+            store.remember(plan)
 
-        // Any website can be removed, and its group is then no longer chosen.
-        store.remove(website: "x.com")
-        XCTAssertEqual(store.selected.map(\.name), ["News"])
-        XCTAssertEqual(GroupStore(storage: storage).websites, ["reddit.com", "twitter.com"] + news.sites, "the list is remembered")
-
-        // Choosing it again adds only the website it was missing.
-        store.toggle(store.groups[0])
-        XCTAssertEqual(store.websites, ["reddit.com", "twitter.com"] + news.sites + ["x.com"])
-        XCTAssertEqual(store.selected.map(\.name), ["Social", "News"])
-
-        // Unchoosing a group takes all of its websites out.
-        store.toggle(news)
-        XCTAssertEqual(store.websites, ["reddit.com", "twitter.com", "x.com"])
-        XCTAssertEqual(GroupStore(storage: storage).selected.map(\.name), ["Social"])
+            let reopened = GroupStore(storage: storage)
+            XCTAssertEqual(reopened.chosenNames, ["Social", "News"])
+            XCTAssertEqual(reopened.plan.websites, ["facebook.com"])
+            XCTAssertEqual(reopened.plan.leftOut, [:], "a website left out applied to that block only")
+            XCTAssertEqual(reopened.groups[1].sites, news.sites, "the group keeps every website")
+        }
     }
 
     @MainActor
-    func testNoWebsiteIsListedTwice() {
-        let store = GroupStore(storage: nil)
-        store.add(websites: ["facebook.com", "x.com", "facebook.com"])
-        XCTAssertEqual(store.websites, social + ["facebook.com"])
-
-        // Two groups that share a website list it once, and unchoosing one takes it out with the rest.
-        store.save(SiteGroup(name: "Microblogs", sites: ["x.com", "bsky.app"]))
-        XCTAssertEqual(store.websites, social + ["facebook.com", "bsky.app"])
-        XCTAssertEqual(store.selected.map(\.name), ["Social", "Microblogs"])
-        store.toggle(store.groups[0])
-        XCTAssertEqual(store.websites, ["facebook.com", "bsky.app"])
-        XCTAssertEqual(store.selected.map(\.name), [])
-        store.choose(["Social", "Microblogs"])
-        XCTAssertEqual(store.websites, ["facebook.com", "bsky.app", "reddit.com", "x.com", "twitter.com"])
-    }
-
-    @MainActor
-    func testAChosenGroupFollowsItsChanges() {
+    func testTheNextBlockFollowsChangesToItsGroups() {
         let store = GroupStore(storage: nil)
         let socialGroup = store.groups[0]
-        store.add(websites: ["facebook.com"])
 
         // A new group is chosen straight away.
-        let video = SiteGroup(name: "Video", sites: ["youtube.com"])
-        store.save(video)
-        XCTAssertEqual(store.websites, social + ["facebook.com", "youtube.com"])
+        store.save(SiteGroup(name: "Video", sites: ["youtube.com"]))
+        XCTAssertEqual(store.chosenNames, ["Social", "Video"])
 
-        // A website taken out of a chosen group leaves the list, and a new one joins it.
-        store.save(SiteGroup(id: socialGroup.id, name: "Social", sites: ["reddit.com", "x.com", "bsky.app"]))
-        XCTAssertEqual(store.websites, ["reddit.com", "x.com", "facebook.com", "youtube.com", "bsky.app"])
-        XCTAssertEqual(store.selected.map(\.name), ["Social", "Video"])
+        // A changed group is used as it is now.
+        store.save(SiteGroup(id: socialGroup.id, name: "Social", sites: ["reddit.com", "bsky.app"]))
+        XCTAssertEqual(store.plan.sites(in: store.groups), ["reddit.com", "bsky.app", "youtube.com"])
 
-        // A group that isn't chosen leaves the list alone when it changes or is deleted.
-        store.remove(website: "youtube.com")
-        store.save(SiteGroup(id: video.id, name: "Video", sites: ["youtube.com", "netflix.com"]))
-        store.remove(store.groups[1])
-        XCTAssertEqual(store.websites, ["reddit.com", "x.com", "facebook.com", "bsky.app"])
-
-        // Deleting a chosen group takes its websites out, except those another chosen group has.
-        store.save(SiteGroup(name: "Microblogs", sites: ["x.com", "threads.net"]))
+        // A deleted group leaves the plan.
         store.remove(store.groups[0])
-        XCTAssertEqual(store.websites, ["x.com", "facebook.com", "threads.net"])
+        XCTAssertEqual(store.chosenNames, ["Video"])
+        XCTAssertEqual(store.plan.groupIDs, [store.groups[1].id])
     }
 
     @MainActor
-    func testABlockIsNamedAfterItsGroupsAndOtherWebsites() {
-        let store = GroupStore(storage: nil)
-        store.add(websites: ["facebook.com", "linkedin.com"])
-        XCTAssertEqual(store.blockName, ["Social", "facebook.com", "linkedin.com"].formatted(.list(type: .and)))
-        store.add(websites: ["instagram.com"])
-        XCTAssertEqual(store.blockName, ["Social", "3 websites"].formatted(.list(type: .and)))
-        // A group with a website removed isn't named, and its other websites count as websites.
-        store.remove(website: "x.com")
-        XCTAssertEqual(store.blockName, ["reddit.com", "4 more"].formatted(.list(type: .and)))
-        store.remove(website: "reddit.com")
-        store.remove(website: "twitter.com")
-        XCTAssertEqual(store.blockName, ["facebook.com", "2 more"].formatted(.list(type: .and)))
-        XCTAssertEqual(store.websites, ["facebook.com", "linkedin.com", "instagram.com"])
+    func testAnUnknownGroupIsDropped() throws {
+        try withStorage { storage in
+            storage.set([UUID().uuidString], forKey: "blockGroups")
+            storage.set(["a.test", "a.test"], forKey: "blockWebsites")
+            let store = GroupStore(storage: storage)
+            XCTAssertEqual(store.chosenNames, [])
+            XCTAssertEqual(store.plan.websites, ["a.test"])
+        }
+    }
+
+    /// The last version kept one list of websites. A group whose websites were all in it is chosen.
+    @MainActor
+    func testTheListOfTheLastVersionBecomesGroupsAndWebsites() throws {
+        try withStorage { storage in
+            storage.set(social + ["facebook.com", Sites.news[0]], forKey: "blockWebsites")
+            let store = GroupStore(storage: storage)
+            XCTAssertEqual(store.chosenNames, ["Social"])
+            XCTAssertEqual(store.plan.websites, ["facebook.com", Sites.news[0]], "News was missing websites")
+            XCTAssertEqual(GroupStore(storage: storage).chosenNames, ["Social"], "the plan is saved")
+        }
     }
 
     @MainActor
-    func testTheChoiceOfEarlierVersionsBecomesTheList() throws {
-        let suite = "CurfewTests.\(UUID().uuidString)"
-        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { storage.removePersistentDomain(forName: suite) }
-        let groups = [SiteGroup(name: "A", sites: ["a.test", "c.test"]), SiteGroup(name: "B", sites: ["b.test"])]
-        storage.set(try JSONEncoder().encode(groups), forKey: "groups")
-        storage.set([groups[0].id.uuidString], forKey: "selectedGroups")
-        storage.set(["c.test", "d.test"], forKey: "websites")
+    func testTheChoiceOfEarlierVersionsBecomesThePlan() throws {
+        try withStorage { storage in
+            let groups = [SiteGroup(name: "A", sites: ["a.test", "c.test"]), SiteGroup(name: "B", sites: ["b.test"])]
+            storage.set(try JSONEncoder().encode(groups), forKey: "groups")
+            storage.set([groups[0].id.uuidString], forKey: "selectedGroups")
+            storage.set(["c.test", "d.test"], forKey: "websites")
 
-        let store = GroupStore(storage: storage)
-        XCTAssertEqual(store.websites, ["a.test", "c.test", "d.test"])
-        XCTAssertEqual(store.selected.map(\.name), ["A"])
-        for key in ["selectedGroups", "selectedGroup", "websites"] { XCTAssertNil(storage.object(forKey: key)) }
-        store.remove(website: "d.test")
-        XCTAssertEqual(GroupStore(storage: storage).websites, ["a.test", "c.test"])
+            let store = GroupStore(storage: storage)
+            XCTAssertEqual(store.chosenNames, ["A"])
+            XCTAssertEqual(store.plan.websites, ["d.test"], "c.test is in A")
+            for key in ["selectedGroups", "selectedGroup", "websites"] { XCTAssertNil(storage.object(forKey: key)) }
+            XCTAssertEqual(GroupStore(storage: storage).plan, store.plan)
+        }
     }
 
     @MainActor
     func testChoiceFromTheSingleSelectionVersionIsKept() throws {
-        let suite = "CurfewTests.\(UUID().uuidString)"
-        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { storage.removePersistentDomain(forName: suite) }
-        let groups = [SiteGroup(name: "A", sites: ["a.test"]), SiteGroup(name: "B", sites: ["b.test"])]
-        storage.set(try JSONEncoder().encode(groups), forKey: "groups")
-        storage.set(groups[1].id.uuidString, forKey: "selectedGroup")
-        XCTAssertEqual(GroupStore(storage: storage).selected.map(\.name), ["B"])
+        try withStorage { storage in
+            let groups = [SiteGroup(name: "A", sites: ["a.test"]), SiteGroup(name: "B", sites: ["b.test"])]
+            storage.set(try JSONEncoder().encode(groups), forKey: "groups")
+            storage.set(groups[1].id.uuidString, forKey: "selectedGroup")
+            XCTAssertEqual(GroupStore(storage: storage).chosenNames, ["B"])
+        }
     }
 
     @MainActor
     func testChoicesSavedUnderTheSiteHoursNameAreAdoptedOnce() throws {
-        let suite = "CurfewTests.\(UUID().uuidString)"
-        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { storage.removePersistentDomain(forName: suite) }
-        let groups = [SiteGroup(name: "Video", sites: ["youtube.com"])]
-        let old: [String: Any] = ["groups": try JSONEncoder().encode(groups),
-                                  "selectedGroups": [groups[0].id.uuidString], "duration": 90, "unrelated": true]
-        GroupStore.adopt(old, into: storage)
-        XCTAssertEqual(GroupStore(storage: storage).websites, ["youtube.com"])
-        XCTAssertEqual(storage.integer(forKey: "duration"), 90)
-        XCTAssertNil(storage.object(forKey: "unrelated"))
+        try withStorage { storage in
+            let groups = [SiteGroup(name: "Video", sites: ["youtube.com"])]
+            let old: [String: Any] = ["groups": try JSONEncoder().encode(groups),
+                                      "selectedGroups": [groups[0].id.uuidString], "duration": 90, "unrelated": true]
+            GroupStore.adopt(old, into: storage)
+            let store = GroupStore(storage: storage)
+            XCTAssertEqual(store.plan.sites(in: store.groups), ["youtube.com"])
+            XCTAssertEqual(storage.integer(forKey: "duration"), 90)
+            XCTAssertNil(storage.object(forKey: "unrelated"))
 
-        storage.set(30, forKey: "duration")
-        GroupStore.adopt(old, into: storage)
-        XCTAssertEqual(storage.integer(forKey: "duration"), 30)
+            storage.set(30, forKey: "duration")
+            GroupStore.adopt(old, into: storage)
+            XCTAssertEqual(storage.integer(forKey: "duration"), 30)
+        }
     }
 }

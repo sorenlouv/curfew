@@ -86,7 +86,7 @@ struct BlockEditor: View {
                     .onAppear { DispatchQueue.main.async { fieldFocused = true } }
                     .padding(.horizontal, 10).frame(height: 32).field()
                     .onSubmit { if addTyped() { fieldFocused = true } }
-                    // A comma ends a website, as in Block now.
+                    // A comma ends a website, as in Add block.
                     .onChange(of: typing) { _, text in if text.contains(",") { addTyped() } }
                 Group {
                     if let problem, problem.text == typing { Text(problem.message).foregroundStyle(.red) }

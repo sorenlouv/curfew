@@ -64,8 +64,11 @@ final class ScreenshotTests: XCTestCase {
         unselected.choose([])
         let typed = GroupStore(storage: nil)
         typed.add(websites: ["facebook.com", "linkedin.com", "a-very-long-website-name-for-reading.example.com"])
-        let partial = GroupStore(storage: nil)
-        partial.remove(website: "x.com")
+        // News chosen and open, with one of its websites left out of this block.
+        let leaving = GroupStore(storage: nil)
+        var leavingOut = leaving.plan
+        leavingOut.toggle(leaving.groups[1])
+        leavingOut.leaveOut(Sites.news[1], of: leaving.groups[1])
         let typedOnly = GroupStore(storage: nil)
         for group in typedOnly.groups { typedOnly.remove(group) }
         typedOnly.add(websites: ["facebook.com"])
@@ -83,10 +86,15 @@ final class ScreenshotTests: XCTestCase {
         preferences.set(30, forKey: "duration")
         try shoot("now", size: main, Dashboard(), model(idle))
         try shoot("now-dark", size: main, dark: true, Dashboard(), model(idle))
+        try shoot("add-block", AddBlock(plan: GroupStore(storage: nil).plan), model(idle))
+        try shoot("add-block-dark", dark: true, AddBlock(plan: GroupStore(storage: nil).plan), model(idle))
+        try shoot("add-block-left-out", groups: leaving, AddBlock(plan: leavingOut, expanded: [leaving.groups[1].id]), model(idle))
+        try shoot("add-block-left-out-dark", dark: true, groups: leaving,
+                  AddBlock(plan: leavingOut, expanded: [leaving.groups[1].id]), model(idle))
         preferences.set(75, forKey: "duration")
-        try shoot("now-many-groups", size: CGSize(width: 440, height: 560), groups: many, Dashboard(), model(idle))
+        try shoot("add-block-many-groups", groups: many, AddBlock(plan: many.plan), model(idle))
         preferences.set(1440, forKey: "duration")
-        try shoot("now-no-groups", size: main, groups: none, Dashboard(), model(idle))
+        try shoot("add-block-no-groups", groups: none, AddBlock(plan: none.plan), model(idle))
         preferences.set(240, forKey: "duration")
         try shoot("now-notice", size: main, Dashboard(),
                   model(idle, warning: "The firewall layer failed (pfctl -s info): pfctl: /dev/pf: Permission denied"))
@@ -116,7 +124,6 @@ final class ScreenshotTests: XCTestCase {
         try shoot("blocking-soon-dark", size: main, dark: true, Dashboard(), model(soon))
         try shoot("blocking-many-websites", size: main, Dashboard(), model(crowded))
         try shoot("blocking-many-websites-dark", size: main, dark: true, Dashboard(), model(crowded))
-        try shoot("add-block", size: main, Dashboard(composing: true), model(busy))
         let running = try XCTUnwrap(crowded.sessions.first)
         try shoot("block-extend", BlockEditor(session: running), model(crowded))
         try shoot("block-extend-adding", BlockEditor(session: busy.sessions[1], adding: ["facebook.com", "instagram.com"], minutes: 240),
@@ -136,15 +143,14 @@ final class ScreenshotTests: XCTestCase {
         try shoot("groups-dark", size: main, dark: true, Dashboard(section: .groups), model(idle))
         try shoot("groups-empty", size: main, groups: none, Dashboard(section: .groups), model(idle))
         preferences.set(30, forKey: "duration")
-        try shoot("now-typed-websites", size: main, groups: typed, Dashboard(), model(idle))
-        try shoot("now-typed-websites-dark", size: main, dark: true, groups: typed, Dashboard(), model(idle))
-        try shoot("now-only-typed", size: main, groups: typedOnly, Dashboard(), model(idle))
-        try shoot("now-group-partly-removed", size: main, groups: partial, Dashboard(), model(idle))
+        try shoot("add-block-typed", groups: typed, AddBlock(plan: typed.plan), model(idle))
+        try shoot("add-block-typed-dark", dark: true, groups: typed, AddBlock(plan: typed.plan), model(idle))
+        try shoot("add-block-only-typed", groups: typedOnly, AddBlock(plan: typedOnly.plan), model(idle))
         try shoot("window", size: main, titleBar: true, Dashboard(), model(idle))
-        try shoot("now-two-groups", size: main, groups: both, Dashboard(), model(idle))
+        try shoot("add-block-two-groups", groups: both, AddBlock(plan: both.plan, expanded: Set(both.plan.groupIDs)), model(idle))
         many.choose(many.groups.map(\.name))
-        try shoot("now-six-groups", size: main, groups: many, Dashboard(), model(idle))
-        try shoot("now-none-chosen", size: main, groups: unselected, Dashboard(), model(idle))
+        try shoot("add-block-six-groups", groups: many, AddBlock(plan: many.plan), model(idle))
+        try shoot("add-block-none-chosen", groups: unselected, AddBlock(plan: unselected.plan), model(idle))
         try shoot("helper-unavailable", size: main, Dashboard(),
                   model(nil, warning: "The helper did not answer. Couldn’t communicate with a helper application."))
     }
@@ -199,7 +205,9 @@ final class ScreenshotTests: XCTestCase {
         groups.save(SiteGroup(name: "Video", sites: ["youtube.com", "netflix.com", "twitch.tv"]))
         groups.save(SiteGroup(name: "Shopping", sites: ["amazon.com", "ebay.com", "etsy.com"]))
         groups.choose(["Social", "Video"])
-        groups.add(websites: ["linkedin.com"])
+        // Social open, with twitter.com left out of this block.
+        var plan = groups.plan
+        plan.leaveOut("twitter.com", of: groups.groups[0])
 
         // The size the app opens at.
         let window = CGSize(width: 480, height: 640)
@@ -211,12 +219,44 @@ final class ScreenshotTests: XCTestCase {
             try framed(windows).write(to: URL(fileURLWithPath: "\(directory)/\(name).png"))
         }
         preferences.set(90, forKey: "duration")
-        try save("hero", shoot(size: window, titleBar: true, Dashboard(), model(idle)),
-                 shoot(size: window, dark: true, titleBar: true, Dashboard(), model(idle)))
+        let adding = AddBlock(plan: plan, expanded: [groups.groups[0].id])
+        try save("hero", sheet(shoot(dark: false, adding, model(idle)), over: shoot(size: window, titleBar: true, Dashboard(), model(idle))),
+                 sheet(shoot(dark: true, adding, model(idle)), over: shoot(size: window, dark: true, titleBar: true, Dashboard(), model(idle))))
         try save("blocking", shoot(size: window, titleBar: true, Dashboard(), model(blocking)))
         try save("schedules", shoot(size: window, titleBar: true, Dashboard(section: .schedules), model(blocking)))
         try save("schedule-editor", shoot(ScheduleEditor(schedule: work, creating: false), model(idle)))
         try save("groups", shoot(size: window, titleBar: true, Dashboard(section: .groups), model(idle)))
+    }
+
+    /// A sheet as it opens over a window: below the title bar, centred, with rounded corners and a shadow.
+    private func sheet(_ sheet: NSBitmapImageRep, over window: NSBitmapImageRep) throws -> NSBitmapImageRep {
+        let scale = CGFloat(window.pixelsWide) / window.size.width
+        let context = try XCTUnwrap(CGContext(data: nil, width: window.pixelsWide, height: window.pixelsHigh, bitsPerComponent: 8,
+                                              bytesPerRow: 0, space: try XCTUnwrap(window.colorSpace.cgColorSpace),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let height = CGFloat(window.pixelsHigh)
+        context.draw(try XCTUnwrap(window.cgImage), in: CGRect(x: 0, y: 0, width: CGFloat(window.pixelsWide), height: height))
+        let rect = CGRect(x: (CGFloat(window.pixelsWide - sheet.pixelsWide)) / 2, y: height - 28 * scale - CGFloat(sheet.pixelsHigh),
+                          width: CGFloat(sheet.pixelsWide), height: CGFloat(sheet.pixelsHigh))
+        let shape = CGPath(roundedRect: rect, cornerWidth: 10 * scale, cornerHeight: 10 * scale, transform: nil)
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 0, height: -8 * scale), blur: 30 * scale, color: CGColor(gray: 0, alpha: 0.3))
+        context.addPath(shape)
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fillPath()
+        context.restoreGState()
+        context.saveGState()
+        context.addPath(shape)
+        context.clip()
+        context.draw(try XCTUnwrap(sheet.cgImage), in: rect)
+        context.restoreGState()
+        context.addPath(shape)
+        context.setStrokeColor(CGColor(gray: 0.5, alpha: 0.35))
+        context.setLineWidth(scale)
+        context.strokePath()
+        let result = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
+        result.size = window.size
+        return result
     }
 
     /// Lays windows out side by side with rounded corners and a soft shadow on a transparent background.

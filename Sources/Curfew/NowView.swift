@@ -1,139 +1,20 @@
 import Blocking
 import SwiftUI
 
-/// The Now tab: a countdown while something is blocked, otherwise the form that starts a block.
+/// The Now tab: the running blocks, and the blocks that schedules start within the hour. Add block opens
+/// a sheet, as New schedule and New group do in their tabs.
 struct NowView: View {
     @EnvironmentObject private var model: AppModel
-    @Binding var composing: Bool
+    @EnvironmentObject private var groups: GroupStore
     let openSchedules: () -> Void
+    @State private var adding = false
 
     private var sessions: [Session] { (model.state?.sessions ?? []).sorted { $0.expiry < $1.expiry } }
 
     var body: some View {
-        let active = !sessions.isEmpty && !composing
-        ZStack(alignment: .top) {
-            if active {
-                ActiveBlocks(sessions: sessions, schedules: model.state?.schedules ?? []) { composing = true }
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-            } else {
-                StartBlock(activeCount: sessions.count, showActive: { composing = false }, openSchedules: openSchedules)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-            }
-        }
-        .animation(.smooth(duration: 0.3), value: active)
-        .onChange(of: sessions.isEmpty) { _, empty in
-            if empty { composing = false }
-        }
-    }
-}
-
-struct StartBlock: View {
-    @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var groups: GroupStore
-    @AppStorage("duration") private var minutes = 30
-    /// A website being typed into the table. It is blocked with the rest even before Return adds it.
-    @State private var siteDraft: SiteDraft?
-    /// The group the arrow keys are on.
-    @State private var currentGroup: UUID?
-    let activeCount: Int
-    let showActive: () -> Void
-    let openSchedules: () -> Void
-
-    /// What pressing Block would block, including a website still being typed. Nil while the field
-    /// holds something that isn't a website.
-    private var prepared: [String]? { siteDraft.map { $0.applied(to: groups.websites) } ?? groups.websites }
-    /// The chosen websites are already shown above, so the button names only the duration.
-    private var action: String {
-        (prepared ?? groups.websites).isEmpty ? "Choose websites to block" : "Block for \(durationText(minutes))"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            if activeCount > 0 {
-                Button(action: showActive) {
-                    Label("Active blocks (\(activeCount))", systemImage: "chevron.left")
-                }.buttonStyle(LinkAction()).keyboardShortcut(.cancelAction)
-            }
-            Text(activeCount > 0 ? "Add block" : "Block websites").pageTitle()
-            VStack(alignment: .leading, spacing: 20) {
-                websites
-                Divider().overlay(Palette.line)
-                duration
-            }.card()
-            Button(action: block) {
-                Text(action).lineLimit(1).minimumScaleFactor(0.85)
-                    .contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: action)
-            }
-            .buttonStyle(PrimaryAction(fullWidth: true))
-            .disabled(!canBlock)
-            if activeCount == 0, let schedules = model.state?.schedules {
-                NextSchedule(schedules: schedules, open: openSchedules)
-            }
-        }
-    }
-
-    private var canBlock: Bool { !(prepared ?? []).isEmpty && !model.working }
-
-    private func block() {
-        guard canBlock, let sites = prepared else { return }
-        // A website still in the field is added first, so it is part of the block and of its name.
-        groups.replace(websites: sites)
-        siteDraft = nil
-        // One block covers every chosen group and website, named after them.
-        let command = Command.start(id: UUID(), name: String(groups.blockName.prefix(80)),
-                                    sites: groups.websites, minutes: minutes)
-        Task { if await model.send(command) { showActive() } }
-    }
-
-    /// Groups are chosen here and changed in the Groups tab. Choosing one adds the websites it is
-    /// missing to the table below, where any number of websites can be selected and removed at once,
-    /// whether they came from a group or were typed. A group shows as chosen while all of its websites
-    /// are in the table. The groups take one Tab stop: the arrow keys move between them, Space
-    /// chooses one and Return starts the block.
-    private var websites: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Websites").sectionLabel()
-            if !groups.groups.isEmpty {
-                Flow(spacing: 8) {
-                    ForEach(groups.groups) { group in
-                        let chosen = groups.isChosen(group)
-                        Button(group.name) { groups.toggle(group) }
-                            .buttonStyle(Chip(selected: chosen))
-                            .focusRing(currentGroup == group.id, Capsule(style: .circular))
-                            .accessibilityAddTraits(chosen ? .isSelected : [])
-                            .help(group.sites.joined(separator: ", "))
-                    }
-                }
-                .animation(.snappy(duration: 0.2), value: groups.selected.map(\.id))
-                .choiceGroup(groups.groups.map(\.id), current: $currentGroup, activate: { id in
-                    if let group = groups.groups.first(where: { $0.id == id }) { groups.toggle(group) }
-                }, submit: block)
-            }
-            // The page opens ready to type a website, rather than on the groups above the table. The table is
-            // a row shorter than in the editors, and without their hint, so the Block button fits in the window.
-            SiteTable(sites: Binding(get: { groups.websites }, set: { groups.replace(websites: $0) }),
-                      draft: $siteDraft, focusFieldOnAppear: true, rows: 4,
-                      emptyText: groups.groups.isEmpty ? "No websites yet." : "Choose a group above, or add a website below.",
-                      hint: nil)
-        }
-    }
-
-    private var duration: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Duration").sectionLabel()
-                Spacer()
-                TimelineView(.everyMinute) { context in
-                    let end = context.date.addingTimeInterval(Double(minutes) * 60)
-                    let sameDay = localCalendar().isDate(context.date, inSameDayAs: end)
-                    Text(sameDay ? "Ends at \(clock(end))" : "Ends \(dayAndTime(end, from: context.date))")
-                        .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }
-            DurationReadout(minutes: minutes)
-            // Return on the slider starts the block, so the whole form can be filled in from the keyboard.
-            DurationSlider(minutes: $minutes, submit: block)
-        }
+        ActiveBlocks(sessions: sessions, schedules: model.state?.schedules ?? [], compose: { adding = true },
+                     openSchedules: openSchedules)
+            .sheet(isPresented: $adding) { AddBlock(plan: groups.plan) }
     }
 }
 
@@ -209,6 +90,7 @@ struct ActiveBlocks: View {
     let sessions: [Session]
     var schedules: [Schedule] = []
     let compose: () -> Void
+    var openSchedules: () -> Void = {}
     /// The block whose sheet is open.
     @State private var editing: Session?
     /// The row the arrow keys are on.
@@ -219,19 +101,23 @@ struct ActiveBlocks: View {
             Text("Blocking now").pageTitle()
             Button(action: compose) { Label("Add block", systemImage: "plus") }
                 .buttonStyle(PrimaryAction(fullWidth: true))
-                // Return opens the block the arrow keys are on, and otherwise presses Add block.
-                .keyboardShortcut(current == nil ? .defaultAction : nil)
+                .keyboardShortcut("n", modifiers: .command).help("Add block (⌘N)")
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let soon = blocksStartingSoon(schedules, at: context.date)
                 VStack(alignment: .leading, spacing: 20) {
-                    list {
-                        ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
-                            if index > 0 { divider }
-                            SessionRow(session: session, now: context.date, current: current == session.id) { editing = session }
+                    if sessions.isEmpty {
+                        Text("Nothing is blocked right now. A block keeps websites unavailable until it ends, and nothing can end it early.")
+                            .font(.callout).foregroundStyle(.secondary).card()
+                    } else {
+                        list {
+                            ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
+                                if index > 0 { divider }
+                                SessionRow(session: session, now: context.date, current: current == session.id) { editing = session }
+                            }
                         }
+                        // Tab to the list, choose a block with the arrow keys and press Return or Space to open it.
+                        .choiceGroup(sessions.map(\.id), current: $current, activate: open, submit: { current.map(open) })
                     }
-                    // Tab to the list, choose a block with the arrow keys and press Return or Space to open it.
-                    .choiceGroup(sessions.map(\.id), current: $current, activate: open, submit: { current.map(open) })
                     // Only to look at: a block that hasn't started can't be opened, and its schedule is changed in Schedules.
                     if !soon.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -244,6 +130,8 @@ struct ActiveBlocks: View {
                             }
                         }
                         .transition(.opacity)
+                    } else if sessions.isEmpty {
+                        NextSchedule(schedules: schedules, open: openSchedules)
                     }
                 }
                 // Blocks come and go from Blocking soon with the same motion as from Blocking now.

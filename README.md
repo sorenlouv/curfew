@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/hero.png" alt="Curfew's Now tab in light and dark mode: pick website groups or type a website, choose a duration, press Block" width="860">
+  <img src="docs/images/hero.png" alt="Add block in light and dark mode: the Social and Video groups are chosen, Social is open with twitter.com left out of this block, and a duration of 1 hour 30 minutes" width="860">
 </p>
 
 Blocked websites won't be accessible, even if you quit Curfew or restart your Mac. There's no way to end a block early.
@@ -15,7 +15,7 @@ Blocked websites won't be accessible, even if you quit Curfew or restart your Ma
 
 ### Ad-hoc blocking
 
-Pick the websites you want to block, choose a duration, and press **Block**.
+Press **Add block**, choose groups of websites or type your own, pick a duration, and press **Block**. Open a group to leave a website out of this one block: the group keeps it for next time.
 
 Click a running block to add websites to it or make it longer. A block never gets shorter and never loses a website.
 
@@ -32,9 +32,9 @@ Block websites automatically: you can set up a schedule, so specific websites wi
 
 Everything above works without a mouse:
 
-- **⌘1**, **⌘2** and **⌘3** switch between Now, Schedules and Groups. **⌘N** makes a new schedule or group.
+- **⌘1**, **⌘2** and **⌘3** switch between Now, Schedules and Groups. **⌘N** adds a block, schedule or group.
 - **Tab** moves between fields. In a row of choices, such as the days of a schedule or the groups, the arrow keys move and **Space** chooses.
-- In a list of websites, press **Return** to change the selected one and **Delete** to remove it.
+- In a list of websites, press **Return** to change the selected one and **Delete** to remove it. In Add block, **→** and **←** open and close a group.
 - **Return** saves a schedule or group, and on the duration starts a block. In the list of running blocks, it opens the one the arrow keys are on. **Escape** cancels.
 
 ## Install

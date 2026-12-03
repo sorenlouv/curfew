@@ -1,7 +1,7 @@
 import Blocking
 import SwiftUI
 
-/// A named set of websites to choose in Block now. Groups belong to the app and are kept in its
+/// A named set of websites to choose in Add block. Groups belong to the app and are kept in its
 /// preferences. The helper only ever receives the websites of a block that is started.
 struct SiteGroup: Identifiable, Codable, Equatable {
     var id = UUID()
@@ -9,19 +9,18 @@ struct SiteGroup: Identifiable, Codable, Equatable {
     var sites: [String]
 }
 
-/// What Block now blocks: one list of websites, each listed once. Choosing a group adds the websites
-/// it is missing, and from then on they are ordinary entries that can be removed one by one. A group
-/// counts as chosen while every one of its websites is in the list. The list is kept in the app's
-/// preferences, so the next block starts from the same websites.
+/// The groups, kept in the app's preferences, and what the next block starts from. The helper only
+/// ever receives the websites of a block that is started.
 @MainActor
 final class GroupStore: ObservableObject {
     static let defaults = [SiteGroup(name: "Social", sites: ["reddit.com", "x.com", "twitter.com"]),
                            SiteGroup(name: "News", sites: Sites.news)]
 
     @Published private(set) var groups: [SiteGroup]
-    /// Everything a block started now would block, in the order the websites were added.
-    @Published private(set) var websites: [String] {
-        didSet { storage?.set(websites, forKey: "blockWebsites") }
+    /// What Add block starts from: the groups and websites of the last block started there, or the first
+    /// group on a fresh install. Websites left out of a group are never remembered.
+    @Published private(set) var plan: BlockPlan {
+        didSet { storePlan() }
     }
     private let storage: UserDefaults?
 
@@ -32,108 +31,75 @@ final class GroupStore: ObservableObject {
         let stored = storage?.data(forKey: "groups").flatMap { try? JSONDecoder().decode([SiteGroup].self, from: $0) }
         let loaded = stored ?? Self.defaults
         groups = loaded
-        if let saved = storage?.stringArray(forKey: "blockWebsites") {
-            websites = Self.unique(saved)
-            return
+        plan = Self.loadPlan(storage, groups: loaded)
+        if storage?.object(forKey: "blockGroups") == nil {
+            storePlan()
+            for key in ["selectedGroups", "selectedGroup", "websites"] { storage?.removeObject(forKey: key) }
         }
-        // Earlier versions kept the chosen groups apart from the typed websites. Both become entries
-        // in the list. Until a choice was saved, the first group was chosen, as it is on a fresh install.
-        var chosen = Set(loaded.prefix(1).map(\.id))
+    }
+
+    /// The plan as it was saved, or as earlier versions of the app kept the choice.
+    private static func loadPlan(_ storage: UserDefaults?, groups: [SiteGroup]) -> BlockPlan {
+        if let ids = storage?.stringArray(forKey: "blockGroups") {
+            let saved = Set(ids.compactMap(UUID.init))
+            return BlockPlan(groupIDs: groups.map(\.id).filter(saved.contains),
+                             websites: unique(storage?.stringArray(forKey: "blockWebsites") ?? []))
+        }
+        // The version before kept one list of websites, where a group counted as chosen while all of
+        // its websites were in it. Those groups are chosen, and the rest of the list are typed websites.
+        if let saved = storage?.stringArray(forKey: "blockWebsites") {
+            let list = unique(saved)
+            let chosen = groups.filter { !$0.sites.isEmpty && $0.sites.allSatisfy(list.contains) }
+            let covered = Set(chosen.flatMap(\.sites))
+            return BlockPlan(groupIDs: chosen.map(\.id), websites: list.filter { !covered.contains($0) })
+        }
+        // Earlier still, the chosen groups were kept apart from the typed websites. Until a choice was
+        // saved, the first group was chosen, as it is on a fresh install.
+        var chosen = Set(groups.prefix(1).map(\.id))
         if let saved = storage?.stringArray(forKey: "selectedGroups") {
             chosen = Set(saved.compactMap(UUID.init))
         } else if let single = storage?.string(forKey: "selectedGroup").flatMap(UUID.init) {
             // Written by the version that allowed one group at a time.
             chosen = [single]
         }
-        let typed = storage?.stringArray(forKey: "websites") ?? []
-        websites = Self.unique(loaded.filter { chosen.contains($0.id) }.flatMap(\.sites) + typed)
-        storage?.set(websites, forKey: "blockWebsites")
-        for key in ["selectedGroups", "selectedGroup", "websites"] { storage?.removeObject(forKey: key) }
+        let picked = groups.filter { chosen.contains($0.id) }
+        let covered = Set(picked.flatMap(\.sites))
+        let typed = unique(storage?.stringArray(forKey: "websites") ?? []).filter { !covered.contains($0) }
+        return BlockPlan(groupIDs: picked.map(\.id), websites: typed)
     }
 
-    /// Whether every website of the group is in the list. Removing one of them unchooses it.
-    func isChosen(_ group: SiteGroup) -> Bool {
-        !group.sites.isEmpty && group.sites.allSatisfy(websites.contains)
+    /// Keeps the groups and websites of a block that was started, for the next one. What was left out of
+    /// a group applied to that block only.
+    func remember(_ plan: BlockPlan) {
+        let kept = plan.remembered
+        if kept != self.plan { self.plan = kept }
     }
 
-    /// The chosen groups, in the order they are shown.
-    var selected: [SiteGroup] { groups.filter(isChosen) }
-
-    /// A block is named after its chosen groups, then the websites that those groups don't include,
-    /// such as “Social and facebook.com” or “facebook.com and 2 more”.
-    var blockName: String {
-        let chosen = selected
-        let groupSites = Set(chosen.flatMap(\.sites))
-        let extra = websites.filter { !groupSites.contains($0) }
-        var parts = chosen.map(\.name)
-        if extra.count <= 2 { parts += extra }
-        else if parts.isEmpty { parts = [extra[0], "\(extra.count - 1) more"] }
-        else { parts.append("\(extra.count) websites") }
-        return parts.formatted(.list(type: .and))
-    }
-
-    /// Choosing a group adds only the websites that aren't in the list yet. Unchoosing it removes
-    /// all of its websites.
-    func toggle(_ group: SiteGroup) {
-        if isChosen(group) {
-            let sites = Set(group.sites)
-            websites.removeAll(where: sites.contains)
-        } else {
-            add(websites: group.sites)
-        }
-    }
-
-    /// Adds websites to Block now, after the ones already there. A website already in the list is
-    /// left where it is, so none is ever listed twice.
-    func add(websites names: [String]) {
-        let new = Self.unique(names).filter { !websites.contains($0) }
-        if !new.isEmpty { websites += new }
-    }
-
-    func remove(website name: String) {
-        websites.removeAll { $0 == name }
-    }
-
-    /// Takes the list as the table in Block now leaves it, after websites were added, changed or
-    /// removed. A website is still listed only once.
-    func replace(websites names: [String]) {
-        let new = Self.unique(names)
-        if new != websites { websites = new }
-    }
-
-    /// A new group is chosen in Block now straight away. A chosen group stays chosen when it is
-    /// changed, and websites taken out of it leave the list too.
+    /// A new group is chosen for the next block straight away. A changed group needs nothing: the plan
+    /// refers to it, so the next block uses it as it is then.
     func save(_ group: SiteGroup) {
         if let index = groups.firstIndex(where: { $0.id == group.id }) {
-            let old = groups[index]
-            let wasChosen = isChosen(old)
             groups[index] = group
-            if wasChosen { follow(old, to: group) }
         } else {
             groups.append(group)
-            add(websites: group.sites)
+            plan.toggle(group)
         }
         persist()
     }
 
-    /// Deleting a chosen group takes its websites out of the list, as unchoosing it would.
     func remove(_ group: SiteGroup) {
-        let wasChosen = isChosen(group)
         groups.removeAll { $0.id == group.id }
-        if wasChosen { follow(group, to: nil) }
+        if plan.contains(group) { plan.toggle(group) }
         persist()
-    }
-
-    /// Brings the list in line with a chosen group that changed or was deleted. Websites dropped from
-    /// it leave the list unless another chosen group still has them, and websites added to it join.
-    private func follow(_ old: SiteGroup, to new: SiteGroup?) {
-        let kept = Set(groups.filter { $0.id != old.id && isChosen($0) }.flatMap(\.sites) + (new?.sites ?? []))
-        websites.removeAll { old.sites.contains($0) && !kept.contains($0) }
-        if let new { add(websites: new.sites) }
     }
 
     private func persist() {
         storage?.set(try? JSONEncoder().encode(groups), forKey: "groups")
+    }
+
+    private func storePlan() {
+        storage?.set(plan.groupIDs.map(\.uuidString), forKey: "blockGroups")
+        storage?.set(plan.websites, forKey: "blockWebsites")
     }
 
     private static func unique(_ names: [String]) -> [String] {
@@ -143,7 +109,7 @@ final class GroupStore: ObservableObject {
 
     /// The app was called Site Hours, and its groups, choice and duration were kept under that
     /// name. They are copied once, while this app has saved none of its own.
-    nonisolated static let keys = ["groups", "selectedGroups", "selectedGroup", "duration", "blockWebsites"]
+    nonisolated static let keys = ["groups", "selectedGroups", "selectedGroup", "duration", "blockWebsites", "blockGroups"]
     nonisolated static func adopt(_ old: [String: Any]?, into storage: UserDefaults) {
         guard let old, !keys.contains(where: { storage.object(forKey: $0) != nil }) else { return }
         for key in keys { if let value = old[key] { storage.set(value, forKey: key) } }
@@ -162,6 +128,8 @@ struct EditorSheet<Content: View>: View {
     var delete: () -> Void = {}
     /// Replaces closing the sheet, for a form that is one step inside a larger sheet.
     var cancel: (() -> Void)?
+    /// Whether Return presses the primary action. A form can leave it to one of its controls instead.
+    var returnSaves = true
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
     /// Return saves and Escape cancels, except while a field in the form claims them.
@@ -181,7 +149,7 @@ struct EditorSheet<Content: View>: View {
                 Button("Cancel") { (cancel ?? { dismiss() })() }.buttonStyle(SecondaryAction())
                     .keyboardShortcut(claimed.contains(.escape) ? nil : .cancelAction)
                 Button(saveTitle, action: save).buttonStyle(PrimaryAction())
-                    .keyboardShortcut(claimed.contains(.returnKey) ? nil : .defaultAction).disabled(!canSave)
+                    .keyboardShortcut(!returnSaves || claimed.contains(.returnKey) ? nil : .defaultAction).disabled(!canSave)
             }
             .padding(.top, 4)
         }
@@ -229,7 +197,7 @@ struct NameField: View {
     }
 }
 
-/// The Groups tab: every group, to add, change and delete. Groups are chosen in the Now tab.
+/// The Groups tab: every group, to add, change and delete. Groups are chosen in Add block.
 struct GroupsView: View {
     @EnvironmentObject private var groups: GroupStore
     @State private var editing: SiteGroup?
@@ -243,7 +211,7 @@ struct GroupsView: View {
                 .buttonStyle(PrimaryAction(fullWidth: true))
                 .keyboardShortcut("n", modifiers: .command).help("New group (⌘N)")
             if groups.groups.isEmpty {
-                Text("No groups yet. A group is a set of websites that you can choose together in the Now tab.")
+                Text("No groups yet. A group is a set of websites that you can choose together when you add a block.")
                     .font(.callout).foregroundStyle(.secondary).card()
             } else {
                 VStack(spacing: 0) {

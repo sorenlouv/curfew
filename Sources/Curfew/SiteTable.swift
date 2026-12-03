@@ -46,30 +46,21 @@ struct SiteTable: View {
     /// What is being typed: new websites in the field, or a change to one website. The sheet keeps
     /// it, so saving includes a website that was typed but not added.
     @Binding var draft: SiteDraft?
-    /// Puts the keyboard focus in the field for new websites when the table appears, for a page whose
-    /// first task is to type a website.
-    var focusFieldOnAppear = false
-    /// How many rows show before the list scrolls.
-    var rows = 5
-    /// Shown in place of an empty list.
-    var emptyText = "No websites yet."
-    /// How to change websites, shown below the table while nothing typed is wrong.
-    var hint: String? = "Press Return or double-click a website to change it. Pasted links work too."
     @State private var selection = Set<String>()
     @State private var problem: String?
     @FocusState private var listFocused: Bool
     /// Raised to put the keyboard focus in the field for new websites.
     @State private var fieldRequest = 0
     static let rowHeight: CGFloat = 26
+    static let visibleRows = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(spacing: 0) {
                 if sites.isEmpty {
                     // In place of an empty list, which would be a Tab stop with nothing in it.
-                    Text(emptyText).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .frame(maxWidth: .infinity).frame(height: CGFloat(rows) * Self.rowHeight)
+                    Text("No websites yet.").font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).frame(height: CGFloat(Self.visibleRows) * Self.rowHeight)
                 } else {
                     list
                 }
@@ -78,11 +69,13 @@ struct SiteTable: View {
             }
             .field()
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
-            else if let hint { Text(hint).font(.caption).foregroundStyle(.secondary) }
+            Group {
+                if let problem { Text(problem).foregroundStyle(.red) }
+                else { Text("Press Return or double-click a website to change it. Pasted links work too.").foregroundStyle(.secondary) }
+            }
+            .font(.caption)
         }
         .claimsKeys(claimed)
-        .onAppear { if focusFieldOnAppear { DispatchQueue.main.async { fieldRequest += 1 } } }
     }
 
     private var list: some View {
@@ -99,7 +92,7 @@ struct SiteTable: View {
             .alternatingRowBackgrounds()
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, Self.rowHeight)
-            .frame(height: CGFloat(rows) * Self.rowHeight)
+            .frame(height: CGFloat(Self.visibleRows) * Self.rowHeight)
             .focused($listFocused)
             .contextMenu(forSelectionType: String.self) { items in
                 Button("Edit") { if let site = items.first { edit(site) } }.disabled(items.count != 1)
@@ -240,7 +233,7 @@ struct SiteTable: View {
 
 /// A text field for websites. It is AppKit's own field so that Return and Escape reach the table as
 /// commands. SwiftUI's TextField never passes Escape on while it is being edited.
-private struct RowField: NSViewRepresentable {
+struct RowField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     let focusRequest: Int

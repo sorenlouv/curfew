@@ -143,6 +143,15 @@ final class KeyboardWindow {
         return field.placeholderString ?? field.placeholderAttributedString?.string
     }
 
+    /// The first table in the window, such as the websites of Add block. Nil while it shows none.
+    var table: NSTableView? { table(in: window.contentView) }
+
+    private func table(in view: NSView?) -> NSTableView? {
+        guard let view else { return nil }
+        if let table = view as? NSTableView { return table }
+        return view.subviews.lazy.compactMap { self.table(in: $0) }.first
+    }
+
     /// Whether a list, such as the websites table, has the keyboard focus.
     var inList: Bool { window.firstResponder is NSTableView }
 

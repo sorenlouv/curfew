@@ -129,24 +129,29 @@ final class KeyboardTests: XCTestCase {
         let sent = SentCommands()
         let view = StartBlock(activeCount: 0, showActive: {}, openSchedules: {}).padding(24)
         let keyboard = try open(view, sent.model(), groups: groups)
-        XCTAssertEqual(keyboard.fieldName, "Add website", "the page opens ready to type a website")
+        XCTAssertEqual(keyboard.fieldName, "Add website…", "the page opens ready to type a website")
         keyboard.press(.backtab)
-        XCTAssertTrue(keyboard.inSwiftUIControl, "the chips are above the field")
+        XCTAssertTrue(keyboard.inList, "the websites are above the field")
+        keyboard.press(.backtab)
+        XCTAssertTrue(keyboard.inSwiftUIControl, "and the groups above them")
         keyboard.press(.space)
         XCTAssertEqual(groups.selected.map(\.name), ["Social"], "Space chooses the first group")
         XCTAssertEqual(groups.websites, ["facebook.com", "reddit.com", "x.com", "twitter.com"])
-        keyboard.press(.right, times: 2)
+        keyboard.press(.tab)
+        XCTAssertTrue(keyboard.inList)
+        keyboard.press(.down)
         keyboard.press(.delete)
         XCTAssertEqual(groups.websites, ["reddit.com", "x.com", "twitter.com"], "Delete removes the typed website")
         XCTAssertEqual(groups.selected.map(\.name), ["Social"])
         keyboard.press(.delete)
         XCTAssertEqual(groups.websites, ["x.com", "twitter.com"], "a group's website is removed the same way")
         XCTAssertEqual(groups.selected.map(\.name), [], "and the group is no longer chosen")
-        keyboard.press(.left, times: 2)
+        keyboard.press(.backtab)
         keyboard.press(.space)
         XCTAssertEqual(groups.websites, ["x.com", "twitter.com", "reddit.com"], "choosing it again adds only what it was missing")
         keyboard.press(.tab)
-        XCTAssertEqual(keyboard.fieldName, "Add website")
+        keyboard.press(.tab)
+        XCTAssertEqual(keyboard.fieldName, "Add website…")
         keyboard.type("linkedin.com")
         keyboard.press(.tab)
         XCTAssertTrue(keyboard.inSwiftUIControl, "the duration comes next")
@@ -158,12 +163,28 @@ final class KeyboardTests: XCTestCase {
         XCTAssertGreaterThan(started.minutes, 0)
     }
 
-    /// The chips take the keyboard focus from Tab, never from a click, so typing still goes to the field.
+    /// Several websites are selected in the table and removed together.
+    func testSeveralWebsitesAreRemovedAtOnce() throws {
+        let groups = GroupStore(storage: nil)
+        groups.add(websites: ["facebook.com", "linkedin.com"])
+        let keyboard = try open(StartBlock(activeCount: 0, showActive: {}, openSchedules: {}).padding(24), SentCommands().model(), groups: groups)
+        keyboard.press(.backtab)
+        XCTAssertTrue(keyboard.inList)
+        // As Edit > Select All does.
+        NSApp.sendAction(#selector(NSResponder.selectAll(_:)), to: nil, from: nil)
+        keyboard.settle()
+        keyboard.press(.delete)
+        XCTAssertEqual(groups.websites, [], "Select All and Delete empty the list")
+        XCTAssertEqual(groups.selected.map(\.name), [])
+        XCTAssertEqual(keyboard.fieldName, "Add website…", "the field takes the focus once the list is empty")
+    }
+
+    /// The groups take the keyboard focus from Tab, never from a click, so typing still goes to the field.
     func testClickingAGroupLeavesTheFocusInTheWebsiteField() throws {
         let groups = GroupStore(storage: nil)
         groups.choose([])
         let keyboard = try open(StartBlock(activeCount: 0, showActive: {}, openSchedules: {}).padding(24), SentCommands().model(), groups: groups)
-        XCTAssertEqual(keyboard.fieldName, "Add website")
+        XCTAssertEqual(keyboard.fieldName, "Add website…")
         // Clicks down the left of the form until one lands on the first group.
         let top = try XCTUnwrap(keyboard.window.contentView).bounds.height
         for y in stride(from: top - 60, to: top - 160, by: -5) where groups.selected.isEmpty {
@@ -175,14 +196,14 @@ final class KeyboardTests: XCTestCase {
             keyboard.settle(0.1)
         }
         XCTAssertEqual(groups.selected.map(\.name), ["Social"])
-        XCTAssertEqual(keyboard.fieldName, "Add website")
+        XCTAssertEqual(keyboard.fieldName, "Add website…")
     }
 
     func testReturnInTheWebsiteFieldNeverStartsABlock() throws {
         let groups = GroupStore(storage: nil)
         let sent = SentCommands()
         let keyboard = try open(StartBlock(activeCount: 0, showActive: {}, openSchedules: {}).padding(24), sent.model(), groups: groups)
-        XCTAssertEqual(keyboard.fieldName, "Add website")
+        XCTAssertEqual(keyboard.fieldName, "Add website…")
         keyboard.press(.returnKey)
         keyboard.press(.returnKey)
         XCTAssertNil(sent.started)

@@ -12,6 +12,22 @@ extension GroupStore {
 final class GroupStoreTests: XCTestCase {
     private let social = ["reddit.com", "x.com", "twitter.com"]
 
+    /// The table in Block now hands back the whole list after each change.
+    @MainActor
+    func testTheTableReplacesTheList() throws {
+        let suite = "CurfewTests.\(UUID().uuidString)"
+        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+
+        let store = GroupStore(storage: storage)
+        store.replace(websites: ["x.com", "facebook.com", "x.com"])
+        XCTAssertEqual(store.websites, ["x.com", "facebook.com"], "a website is listed once")
+        XCTAssertEqual(store.selected.map(\.name), [], "Social is missing reddit.com and twitter.com")
+        XCTAssertEqual(GroupStore(storage: storage).websites, ["x.com", "facebook.com"], "the list is remembered")
+        store.replace(websites: [])
+        XCTAssertEqual(GroupStore(storage: storage).websites, [])
+    }
+
     @MainActor
     func testChoosingAGroupAddsItsWebsitesAsOrdinaryEntries() throws {
         let suite = "CurfewTests.\(UUID().uuidString)"

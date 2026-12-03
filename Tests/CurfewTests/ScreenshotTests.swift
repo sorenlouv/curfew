@@ -116,7 +116,7 @@ final class ScreenshotTests: XCTestCase {
         try shoot("blocking-soon-dark", size: main, dark: true, Dashboard(), model(soon))
         try shoot("blocking-many-websites", size: main, Dashboard(), model(crowded))
         try shoot("blocking-many-websites-dark", size: main, dark: true, Dashboard(), model(crowded))
-        try shoot("block-more", size: main, Dashboard(composing: true), model(busy))
+        try shoot("add-block", size: main, Dashboard(composing: true), model(busy))
         let running = try XCTUnwrap(crowded.sessions.first)
         try shoot("block-extend", BlockEditor(session: running), model(crowded))
         try shoot("block-extend-adding", BlockEditor(session: busy.sessions[1], adding: ["facebook.com", "instagram.com"], minutes: 240),

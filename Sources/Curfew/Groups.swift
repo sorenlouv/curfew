@@ -94,6 +94,13 @@ final class GroupStore: ObservableObject {
         websites.removeAll { $0 == name }
     }
 
+    /// Takes the list as the table in Block now leaves it, after websites were added, changed or
+    /// removed. A website is still listed only once.
+    func replace(websites names: [String]) {
+        let new = Self.unique(names)
+        if new != websites { websites = new }
+    }
+
     /// A new group is chosen in Block now straight away. A chosen group stays chosen when it is
     /// changed, and websites taken out of it leave the list too.
     func save(_ group: SiteGroup) {

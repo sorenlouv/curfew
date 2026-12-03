@@ -4,7 +4,7 @@ import XCTest
 @testable import Blocking
 @testable import Curfew
 
-/// Types into the Now tab's website field in a real window, the way a person would.
+/// Types into the field below the Now tab's websites in a real window, the way a person would.
 @MainActor
 final class StartBlockTypingTests: XCTestCase {
     private final class KeyWindow: NSWindow {
@@ -142,9 +142,8 @@ final class StartBlockTypingTests: XCTestCase {
         let field = try host(groups, sent: sent)
         type("facebook.com nope")
         pressBlock()
-        XCTAssertEqual(groups.websites, ["reddit.com", "x.com", "twitter.com", "facebook.com"],
-                       "the website is added, the rest stays to be corrected")
-        XCTAssertEqual(field.stringValue, "nope")
+        XCTAssertEqual(groups.websites, ["reddit.com", "x.com", "twitter.com"], "nothing is added until the field is corrected")
+        XCTAssertEqual(field.stringValue, "facebook.com nope")
         XCTAssertFalse(sent.commands.contains { if case .start = $0 { true } else { false } })
     }
 }

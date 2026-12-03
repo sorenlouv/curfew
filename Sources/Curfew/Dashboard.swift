@@ -2,7 +2,7 @@ import Blocking
 import SwiftUI
 
 enum AppSection: String, CaseIterable {
-    case now = "Now"
+    case active = "Active"
     case schedules = "Schedules"
     case groups = "Groups"
 }
@@ -18,7 +18,7 @@ struct Dashboard: View {
         let schedules: [Schedule]?
     }
 
-    init(section: AppSection = .now) {
+    init(section: AppSection = .active) {
         _section = State(initialValue: section)
     }
 
@@ -39,8 +39,8 @@ struct Dashboard: View {
                         if let warning = model.warning { Notice(text: warning) }
                         ZStack(alignment: .top) {
                             switch section {
-                            case .now:
-                                NowView { section = .schedules }.transition(.opacity)
+                            case .active:
+                                ActiveView { section = .schedules }.transition(.opacity)
                             case .schedules:
                                 SchedulesView().transition(.opacity)
                             case .groups:

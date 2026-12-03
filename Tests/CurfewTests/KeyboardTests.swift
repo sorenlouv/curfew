@@ -283,9 +283,9 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(sent.started?.name, "facebook.com")
     }
 
-    /// ⌘N in Now opens Add block as a sheet, ready to type a website.
+    /// ⌘N in Active opens Add block as a sheet, ready to type a website.
     func testAddBlockOpensAsASheet() throws {
-        let keyboard = try open(NowView {}.padding(24), SentCommands().model())
+        let keyboard = try open(ActiveView {}.padding(24), SentCommands().model())
         keyboard.press(.command("n"))
         keyboard.settle(0.5)
         let sheet = try XCTUnwrap(keyboard.window.attachedSheet, "⌘N opens Add block")

@@ -1,9 +1,9 @@
 import Blocking
 import SwiftUI
 
-/// The Now tab: the running blocks, and the blocks that schedules start within the hour. Add block opens
+/// The Active tab: the running blocks, and the blocks that schedules start within the hour. Add block opens
 /// a sheet, as New schedule and New group do in their tabs.
-struct NowView: View {
+struct ActiveView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var groups: GroupStore
     let openSchedules: () -> Void

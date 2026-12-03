@@ -84,8 +84,8 @@ final class ScreenshotTests: XCTestCase {
 
         let main = CGSize(width: 480, height: 640)
         preferences.set(30, forKey: "duration")
-        try shoot("now", size: main, Dashboard(), model(idle))
-        try shoot("now-dark", size: main, dark: true, Dashboard(), model(idle))
+        try shoot("active", size: main, Dashboard(), model(idle))
+        try shoot("active-dark", size: main, dark: true, Dashboard(), model(idle))
         try shoot("add-block", AddBlock(plan: GroupStore(storage: nil).plan), model(idle))
         try shoot("add-block-dark", dark: true, AddBlock(plan: GroupStore(storage: nil).plan), model(idle))
         try shoot("add-block-left-out", groups: leaving, AddBlock(plan: leavingOut, expanded: [leaving.groups[1].id]), model(idle))
@@ -96,7 +96,7 @@ final class ScreenshotTests: XCTestCase {
         preferences.set(1440, forKey: "duration")
         try shoot("add-block-no-groups", groups: none, AddBlock(plan: none.plan), model(idle))
         preferences.set(240, forKey: "duration")
-        try shoot("now-notice", size: main, Dashboard(),
+        try shoot("active-notice", size: main, Dashboard(),
                   model(idle, warning: "The firewall layer failed (pfctl -s info): pfctl: /dev/pf: Permission denied"))
         try shoot("blocking-one", size: main, Dashboard(), model(one))
         try shoot("blocking-three", size: main, Dashboard(), model(busy))

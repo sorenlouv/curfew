@@ -38,7 +38,7 @@ func stepped(_ minute: Int, by delta: Int) -> Int {
 }
 
 /// The time of a schedule on one track for the whole day, in the style of the duration slider on
-/// the Now tab. The times above it are in large type, like the duration there.
+/// the Active tab. The times above it are in large type, like the duration there.
 struct DayTrack: View {
     @Binding var start: Int
     @Binding var end: Int

@@ -21,7 +21,7 @@ Click a running block to add websites to it or make it longer. A block never get
 
 ### Scheduled blocking
 
-Block websites automatically: you can set up a schedule, so specific websites will be inaccessible at specific times during the week. Its websites are chosen as in Add block, and a schedule follows later changes to its groups. While a block is on, the Now tab also lists the schedules that start blocking within the hour.
+Block websites automatically: you can set up a schedule, so specific websites will be inaccessible at specific times during the week. Its websites are chosen as in Add block, and a schedule follows later changes to its groups. While a block is on, the Active tab also lists the schedules that start blocking within the hour.
 
 <p align="center">
   <img src="docs/images/schedules.png" alt="The Schedules tab with a nightly Social schedule that is blocking, a weekday Deep work schedule and a paused Weekend mornings schedule" width="420">
@@ -32,7 +32,7 @@ Block websites automatically: you can set up a schedule, so specific websites wi
 
 Everything above works without a mouse:
 
-- **⌘1**, **⌘2** and **⌘3** switch between Now, Schedules and Groups. **⌘N** adds a block, schedule or group.
+- **⌘1**, **⌘2** and **⌘3** switch between Active, Schedules and Groups. **⌘N** adds a block, schedule or group.
 - **Tab** moves between fields. In a row of choices, such as the days of a schedule or the groups, the arrow keys move and **Space** chooses.
 - In a list of websites, press **Return** to change the selected one and **Delete** to remove it. In Add block and in a schedule, **→** and **←** open and close a group.
 - **Return** saves a schedule or group, and on the duration starts a block. In the list of running blocks, it opens the one the arrow keys are on. **Escape** cancels.

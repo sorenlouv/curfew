@@ -1,7 +1,7 @@
 import Blocking
 import SwiftUI
 
-/// A running block, opened from its row in Now. A block is a commitment, so it can only grow: websites
+/// A running block, opened from its row in Active. A block is a commitment, so it can only grow: websites
 /// can be added and its end moved later. The websites it has carry a lock instead of a button that
 /// removes them. The duration slider shows the time the block has left and can't go below it, so a
 /// longer block is chosen as the time it then has left, without adding anything up.

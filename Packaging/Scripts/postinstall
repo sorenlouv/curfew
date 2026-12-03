@@ -41,9 +41,19 @@ fi
 /usr/sbin/pkgutil --forget "$old.installer" >/dev/null 2>&1 || true
 
 if /bin/launchctl print "system/$label" >/dev/null 2>&1; then
-    /bin/launchctl bootout "system/$label"
+    /bin/launchctl bootout "system/$label" || true
 fi
-/bin/launchctl bootstrap system "/Library/LaunchDaemons/$label.plist"
+# bootout can return while launchd is still removing the old helper, and loading the new one then
+# fails with "Bootstrap failed: 5: Input/output error". Try again for a while before giving up.
+tries=0
+until /bin/launchctl bootstrap system "/Library/LaunchDaemons/$label.plist"; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 10 ]; then
+        echo "The Curfew helper could not be started." >&2
+        exit 1
+    fi
+    /bin/sleep 1
+done
 
 # Reopening is a convenience. A failure here must not fail the installation.
 if [ "$reopen" = true ]; then

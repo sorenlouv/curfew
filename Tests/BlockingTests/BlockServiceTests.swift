@@ -179,6 +179,32 @@ final class BlockServiceTests: XCTestCase {
         try assertHosts(Set(Sites.expanded(Sites.social)))
     }
 
+    /// A shorter block for a website that a longer block has cannot end the longer block early.
+    func testAShorterBlockDoesNotEndALongerOne() throws {
+        try FileManager.default.removeItem(at: stateFile)
+        restart()
+        let long = UUID()
+        let site = Set(Sites.expanded(["www.website.com"]))
+        try submit(.start(id: long, sites: ["www.website.com"], minutes: 5 * 60))
+        let started = try XCTUnwrap(try submit(.start(id: UUID(), sites: ["website.com"], minutes: 5)).sessions.first { $0.id == long })
+        XCTAssertEqual(try submit(.start(id: long, sites: ["website.com"], minutes: 5)).sessions.first { $0.id == long },
+                       started, "reusing the longer block's ID")
+        XCTAssertEqual(try submit().sessions.count, 2)
+        try assertHosts(site)
+        let flushed = flushes
+        time("2026-12-01T22:55:00+01:00")
+        XCTAssertEqual(try submit().sessions.single?.id, long)
+        try assertHosts(site)
+        XCTAssertEqual(flushes, flushed, "the hosts file is untouched when the shorter block ends")
+        restart()
+        time("2026-12-02T03:49:59+01:00")
+        XCTAssertEqual(try submit().sessions.single?.id, long)
+        try assertHosts(site)
+        time("2026-12-02T03:50:00+01:00")
+        XCTAssertTrue(try submit().sessions.isEmpty)
+        XCTAssertEqual(try String(contentsOf: hosts), original)
+    }
+
     func testWeekdayOvernightAndResumeOnlyAtFutureStart() throws {
         let only = try XCTUnwrap(try submit().schedules.single)
         try submit(.delete(only.id))

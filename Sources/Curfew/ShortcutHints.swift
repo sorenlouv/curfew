@@ -5,8 +5,9 @@ import SwiftUI
 // shows the shortcut at its trailing edge, where a menu shows it. A narrow one, such as a tab or Cancel,
 // shows the shortcut in place of its label. Nothing changes size.
 
-/// Whether ⌘ is held on its own. It counts only after a moment, so a quick ⌘N doesn't flash the hints,
-/// and any key, click or other modifier ends it.
+/// Whether ⌘ is held on its own. It counts only after a moment, so a quick ⌘N doesn't flash the hints.
+/// From then on ⌘ shortcuts such as ⌘2 keep it, so one can be read after another, and a click, another
+/// modifier or letting go of ⌘ ends it.
 @MainActor
 final class CommandKey: ObservableObject {
     static let shared = CommandKey()
@@ -35,6 +36,7 @@ final class CommandKey: ObservableObject {
 
     func handle(_ event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if held, modifiers == .command, event.type == .keyDown || event.type == .flagsChanged { return }
         release()
         guard event.type == .flagsChanged, modifiers == .command else { return }
         pending = Task { [weak self, delay] in

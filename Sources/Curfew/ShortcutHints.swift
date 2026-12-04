@@ -16,7 +16,7 @@ final class CommandKey: ObservableObject {
     private var monitor: Any?
     private var resign: NSObjectProtocol?
 
-    init(delay: TimeInterval = 0.4) {
+    init(delay: TimeInterval = 0.25) {
         self.delay = delay
     }
 
@@ -81,13 +81,13 @@ private struct CommandKeyHints: ViewModifier {
     }
 }
 
-/// A shortcut as the hints write it: ⌘N, ⌘1, return, esc.
-func hintText(_ shortcut: KeyboardShortcut) -> String {
+/// A shortcut as the hints write it, one key at a time: ⌘ N, ⇧ ⌘ Z, return, esc.
+func hintKeys(_ shortcut: KeyboardShortcut) -> [String] {
     let modifiers: [(EventModifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-    let prefix = modifiers.filter { shortcut.modifiers.contains($0.0) }.map(\.1).joined()
     let names: [KeyEquivalent: String] = [.return: "return", .escape: "esc", .delete: "delete", .tab: "tab", .space: "space",
                                           .upArrow: "↑", .downArrow: "↓", .leftArrow: "←", .rightArrow: "→"]
-    return prefix + (names[shortcut.key] ?? String(shortcut.key.character).uppercased())
+    return modifiers.filter { shortcut.modifiers.contains($0.0) }.map(\.1)
+        + [names[shortcut.key] ?? String(shortcut.key.character).uppercased()]
 }
 
 /// A shortcut set as code, in the colour of the label it stands for.
@@ -95,13 +95,16 @@ struct ShortcutChip: View {
     let shortcut: KeyboardShortcut
 
     var body: some View {
-        Text(hintText(shortcut))
-            .font(.system(size: 12, weight: .semibold, design: .monospaced))
-            .padding(.horizontal, 6).frame(height: 20)
-            .background(.foreground.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.foreground.opacity(0.22)))
-            .fixedSize()
-            .accessibilityHidden(true)
+        // A hair apart, so ⌘N reads as two keys rather than one glyph.
+        HStack(spacing: 2) {
+            ForEach(Array(hintKeys(shortcut).enumerated()), id: \.offset) { Text($0.element) }
+        }
+        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+        .padding(.horizontal, 6).frame(height: 20)
+        .background(.foreground.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.foreground.opacity(0.22)))
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 }
 

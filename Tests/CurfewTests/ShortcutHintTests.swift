@@ -6,11 +6,11 @@ import XCTest
 @MainActor
 final class ShortcutHintTests: XCTestCase {
     func testHintsWriteShortcutsAsOnTheKeyboard() {
-        XCTAssertEqual(hintText(KeyboardShortcut("n", modifiers: .command)), "⌘N")
-        XCTAssertEqual(hintText(KeyboardShortcut("1", modifiers: .command)), "⌘1")
-        XCTAssertEqual(hintText(.defaultAction), "return")
-        XCTAssertEqual(hintText(.cancelAction), "esc")
-        XCTAssertEqual(hintText(KeyboardShortcut("z", modifiers: [.command, .shift])), "⇧⌘Z")
+        XCTAssertEqual(hintKeys(KeyboardShortcut("n", modifiers: .command)), ["⌘", "N"])
+        XCTAssertEqual(hintKeys(KeyboardShortcut("1", modifiers: .command)), ["⌘", "1"])
+        XCTAssertEqual(hintKeys(.defaultAction), ["return"])
+        XCTAssertEqual(hintKeys(.cancelAction), ["esc"])
+        XCTAssertEqual(hintKeys(KeyboardShortcut("z", modifiers: [.command, .shift])), ["⇧", "⌘", "Z"])
     }
 
     /// ⌘ on its own shows the hints after a moment. A key, such as N for ⌘N, or another modifier hides them.

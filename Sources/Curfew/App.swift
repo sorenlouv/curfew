@@ -3,6 +3,9 @@ import SwiftUI
 
 @main
 struct CurfewApp: App {
+    private static let dashboardID = "main"
+    @NSApplicationDelegateAdaptor(CurfewAppDelegate.self) private var delegate
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var model = AppModel()
     @StateObject private var groups = GroupStore()
 
@@ -11,7 +14,12 @@ struct CurfewApp: App {
     }
 
     var body: some Scene {
-        Window("Curfew", id: "main") {
+        delegate.openDashboard = { [openWindow] in openWindow(id: Self.dashboardID) }
+        return windows
+    }
+
+    @SceneBuilder private var windows: some Scene {
+        Window("Curfew", id: Self.dashboardID) {
             Dashboard().environmentObject(model).environmentObject(groups)
         }
         .defaultSize(width: 480, height: 640)
@@ -31,6 +39,17 @@ struct CurfewApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
+    }
+}
+
+@MainActor
+final class CurfewAppDelegate: NSObject, NSApplicationDelegate {
+    var openDashboard: (() -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !flag, let openDashboard else { return true }
+        openDashboard()
+        return false
     }
 }
 

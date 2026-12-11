@@ -2,14 +2,15 @@
 
 <p align="center">
   <b>Block distracting websites.</b><br>
-  A modern, native take on <a href="https://selfcontrolapp.com">SelfControl</a>.
+  A modern, native take on <a href="https://selfcontrolapp.com">SelfControl</a>.<br><br>
+  <a href="https://github.com/sorenlouv/curfew/releases/latest/download/Curfew.pkg">Download</a> the latest version<br>
 </p>
 
 <p align="center">
   <img src="docs/images/hero.png" alt="Add block in light and dark mode: the Social and Video groups are chosen, Social is open with twitter.com left out of this block, and a duration of 1 hour 30 minutes" width="860">
 </p>
 
-Blocked websites won't be accessible, even if you quit Curfew or restart your Mac. There's no way to end a block early.
+Blocked websites won't be accessible, even if you quit Curfew, uninstall it or restart your computer.
 
 ## Features
 
@@ -26,17 +27,11 @@ Block websites automatically: you can set up a schedule, so specific websites wi
   <img src="docs/images/schedule-editor.png" alt="Editing a schedule: name, the Social and Video groups and two more websites, days of the week and a from and to time" width="390">
 </p>
 
-### Keyboard
-
-Everything works without a mouse. **⌘1**, **⌘2** and **⌘3** switch between Active, Schedules and Groups, **⌘N** adds a block, schedule or group, and **Esc** closes a sheet. Hold **⌘** to see the shortcuts on the buttons, and **⌘/** lists every shortcut.
-
 ## Install
 
 Curfew needs macOS 14 Sonoma or later.
 
-**[Download Curfew.pkg](https://github.com/sorenlouv/curfew/releases/latest/download/Curfew.pkg)** (Apple silicon) and open it. The installer asks for an administrator password once. Then open **Curfew** from Applications.
-
-The package isn't notarized by Apple yet, so macOS warns you the first time. The [release notes](https://github.com/sorenlouv/curfew/releases/latest) explain how to open it anyway.
+**[Download Curfew.pkg](https://github.com/sorenlouv/curfew/releases/latest/download/Curfew.pkg)** (Apple silicon) 
 
 ### Build from source
 
